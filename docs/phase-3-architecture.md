@@ -147,12 +147,15 @@ The outbox publisher and consumer are independently runnable processes. The API 
 - Confirm retry/DLQ handoff before acknowledging the original message.
 - Preserve event identity and attach retry count/failure reason metadata.
 - Test transient failure, exhausted retry, and failed handoff recovery.
-- **Status: implementation in progress; local and CI verification pending.**
+- **Status: complete.** The 24-test local suite and GitHub Actions CI pass. A live RabbitMQ/PostgreSQL failure-injection test confirmed three delayed retries, preserved the event ID, captured the PostgreSQL foreign-key failure reason, and placed the message in the durable DLQ.
 
 ### Phase 3.5 — End-to-end verification
-- Exercise API → PostgreSQL outbox → RabbitMQ → worker → PostgreSQL.
-- Test API availability during broker outage, duplicate delivery, worker restart, and retry/DLQ behavior.
-- Update README architecture, local run instructions, and operational notes.
+- Create a real order through the HTTP API and trace its event from the PostgreSQL outbox through the publisher and RabbitMQ to the worker.
+- Verify the final inbox record and downstream processing result in PostgreSQL.
+- Replay the same event and confirm that idempotency prevents a second downstream result.
+- Verify publisher recovery after a broker outage and worker recovery after a restart without losing pending work.
+- Record repeatable PowerShell commands, expected observations and operational cleanup guidance.
+- **Status: in progress.**
 
 ## Acceptance criteria
 
