@@ -18,8 +18,8 @@ The API supports order creation and retrieval. Order creation reserves inventory
 - **3.1 — Transactional outbox:** complete. Each successful order and its versioned `OrderCreated` event commit atomically.
 - **3.2 — RabbitMQ and publisher:** implementation and local end-to-end publishing verification complete. The publisher leases pending outbox rows, sends persistent messages to a durable RabbitMQ exchange/queue, and marks rows published only after broker confirmation.
 - **3.3 — Idempotent worker:** implementation, local end-to-end processing, 22-test suite and GitHub Actions CI verified.
-- **3.4 — Retry and dead-letter handling:** implementation in progress; bounded retry handoff and durable retry/DLQ topology are being tested.
-- **3.5 — End-to-end verification:** planned.
+- **3.4 — Retry and dead-letter handling:** implementation, 24-test suite, GitHub Actions CI and live RabbitMQ/PostgreSQL runtime verification complete. A controlled failing event completed three bounded retries and was confirmed in the durable dead-letter queue.
+- **3.5 — End-to-end verification:** in progress; verify the complete successful order path and recovery behavior across the API, outbox, publisher, RabbitMQ and worker.
 
 See [docs/phase-3-architecture.md](docs/phase-3-architecture.md) for design and failure semantics.
 
