@@ -7,7 +7,7 @@
 > **Current default branch:** `main`  
 > **Phase 4 merge commit:** `5b2f06d2eb4d9c2cef582d9f21ae100d4c125856`  
 > **Phase 4 pull request:** [#4 — Complete Phase 4 frontend and API integration](https://github.com/nestorNiloy/flowforge-order-processing/pull/4) (merged 2026-11-29)  
-> **Current development state:** Phase 4 is released on `main`; the next phase is to be scoped before implementation.
+> **Current development state:** Phase 4 is released on `main`; Phase 5 authentication is in progress on `feature/phase-5-authentication`.
 
 ---
 
@@ -616,6 +616,21 @@ Do not automatically rebuild every service after a documentation-only change. Ch
 - The intentional invalid event used nonexistent order ID 999999999. Its foreign-key error was expected and is not an application defect.
 - Pika's `BlockingConnection` deprecation warning is known and non-fatal in the verified environment. Treat a future Pika 2 migration as a separate maintenance task, not as a reason to destabilize the completed Phase 3 work.
 - The API currently simulates fulfilment readiness; it does not actually fulfil or ship an order.
+
+
+### P5-01 progress — user persistence and migration
+
+- Added the SQLAlchemy `User` model with normalized unique email, password-hash-only storage, CUSTOMER/ADMIN roles, active flag and creation timestamp.
+- Added database check constraints for normalized email and allowed roles.
+- Added nullable `orders.user_id` with a restrictive foreign key and index. Nullable ownership preserves all Phase 1–4 orders as legacy records; the API will assign ownership to every new order in P5-03.
+- Added additive Alembic migration `0006_users_and_order_ownership`, following `0005_create_worker_tables`. No applied migration was edited.
+- Registered the model in Alembic metadata.
+- Added the `pwdlib[argon2]` dependency for the Argon2id password-hashing implementation in P5-02.
+- Added focused database-model tests for defaults, unique email, normalized email, role constraints and admin-role persistence.
+- Recruiter demo-account requirement approved: explicit development-only seed command for a demo customer and admin, with a documented shared demo password. It must refuse non-development environments and must not overwrite existing credentials or elevate existing users. Implementation is deferred to the authentication/admin provisioning checkpoints.
+- No existing orders, inventory, outbox records, RabbitMQ queues or retained DLQ messages were modified.
+- **P5-01 status:** implementation committed; GitHub Actions verification pending.
+
 
 ---
 

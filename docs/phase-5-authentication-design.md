@@ -93,7 +93,18 @@ A customer requesting another customer's order must receive 404 (not 403) so the
 - Handle 401 by returning to the signed-out state; do not silently retry order mutations.
 - Keep the existing React + TypeScript + Vite structure and visual language. Avoid adding a state-management framework without a demonstrated need.
 
-## 7. Test and acceptance strategy
+## 7. Recruiter demo accounts
+
+Provide an explicit local-only seed command for two demo identities:
+
+- Customer: `recruiter@flowforge.local`
+- Administrator: `admin@flowforge.local`
+
+The seed command will use a documented demo password shared by these two local demo accounts. It must hash the password with Argon2id, be idempotent, and refuse to run unless `APP_ENV=development`. It must never reset an existing account's password or elevate an existing account's role. Public registration continues to create CUSTOMER accounts only. Demo credentials are for a locally running portfolio instance only; they must never be enabled automatically in a hosted or production environment.
+
+The actual seed command and README credential instructions will be implemented in the authentication/admin provisioning checkpoints, not in this database-only checkpoint.
+
+## 8. Test and acceptance strategy
 
 Backend tests must cover:
 
@@ -110,7 +121,7 @@ Backend tests must cover:
 
 Frontend CI must build the authenticated application. Browser/manual verification must use at least two customer accounts and one admin account, and demonstrate that one customer cannot see or retrieve another customer's orders.
 
-## 8. Implementation checkpoints
+## 9. Implementation checkpoints
 
 | ID | Checkpoint | Completion evidence | Initial status |
 |---|---|---|---|
@@ -124,7 +135,7 @@ Frontend CI must build the authenticated application. Browser/manual verificatio
 
 A checkpoint is complete only after its listed evidence is observed. Do not ask for local rebuilds/tests until the relevant GitHub Actions checks pass.
 
-## 9. Compatibility and operational safety
+## 10. Compatibility and operational safety
 
 - Use a new Alembic migration; never rewrite applied migrations.
 - Keep Phase 1–4 orders, inventory and outbox records intact.
