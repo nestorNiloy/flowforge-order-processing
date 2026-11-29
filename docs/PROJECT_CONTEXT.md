@@ -618,61 +618,68 @@ Do not automatically rebuild every service after a documentation-only change. Ch
 - The API currently simulates fulfilment readiness; it does not actually fulfil or ship an order.
 
 
-### P5-01 progress — user persistence and migration
-
-- Added the SQLAlchemy `User` model with normalized unique email, password-hash-only storage, CUSTOMER/ADMIN roles, active flag and creation timestamp.
-- Added database check constraints for normalized email and allowed roles.
-- Added nullable `orders.user_id` with a restrictive foreign key and index. Nullable ownership preserves all Phase 1–4 orders as legacy records; the API will assign ownership to every new order in P5-03.
-- Added additive Alembic migration `0006_users_and_order_ownership`, following `0005_create_worker_tables`. No applied migration was edited.
-- Registered the model in Alembic metadata.
-- Added the `pwdlib[argon2]` dependency for the Argon2id password-hashing implementation in P5-02.
-- Added focused database-model tests for defaults, unique email, normalized email, role constraints and admin-role persistence.
-- Recruiter demo-account requirement approved: explicit development-only seed command for a demo customer and admin, with a documented shared demo password. It must refuse non-development environments and must not overwrite existing credentials or elevate existing users. Implementation is deferred to the authentication/admin provisioning checkpoints.
-- No existing orders, inventory, outbox records, RabbitMQ queues or retained DLQ messages were modified.
-- **P5-01 status:** implementation committed; GitHub Actions backend test suite passed for commit `a55beb822fab5e7399b1c8b61d229b8d336c8b02` (run [#46293823594](https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46293823594)). CI migration execution is being added so the Alembic chain is also verified against PostgreSQL.
-
-
-- P5-02 added register/login/logout/me endpoints, Argon2id password hashing, short-lived JWT cookie sessions, generic login errors, current-user lookup, explicit credentialed CORS, and allowlisted Origin validation for authentication mutations.
-- Production configuration rejects wildcard CORS origins, requires a strong JWT secret and HTTPS origins, and does not permit disabling Secure cookies.
-- CI run [#46294605078](https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46294605078) passed all 47 backend tests and the Alembic migration step. Additional CORS/security-settings hardening tests are being added before the checkpoint is closed.
-
----
 
 ## 11. Phase 5 — Authentication and multi-user access (IN PROGRESS)
 
-The owner approved a customer-registration/login experience integrated into the frontend on 2026-11-29. The goal is to turn the Phase 4 single-workspace demonstration into a multi-user application while preserving the existing order and event-processing architecture.
+The owner approved a customer-registration/login experience integrated into the frontend on 2026-11-29. Phase 5 turns the Phase 4 operations dashboard into a multi-user application while preserving the existing transactional outbox and RabbitMQ processing architecture.
 
-### Current baseline and design
+### Current baseline and branch
 
-- Latest verified `main` baseline: `a63c2da0159e488a0247797471a7a611887943f6` (`docs: record successful post-merge CI`).
-- Phase 5 branch: `feature/phase-5-authentication`.
-- Phase 5 design: [docs/phase-5-authentication-design.md](phase-5-authentication-design.md).
-- Current implementation status: user model and additive migration are committed; authentication endpoints and frontend integration have not started.
-- Completed checkpoints: **P5-00 — Baseline inspection and security design**; **P5-01 — User persistence and migration** (backend tests passed; migration validation is being added to CI).
-- Next checkpoint: **P5-02 — Registration and authentication API**.
+- Latest verified `main` baseline: `a63c2da0159e488a0247797471a7a611887943f6`.
+- Development branch: `feature/phase-5-authentication`.
+- Design: [docs/phase-5-authentication-design.md](phase-5-authentication-design.md).
+- Current checkpoint: **P5-04 — Frontend authentication**.
+- Completed checkpoints: P5-00, P5-01, P5-02 and P5-03.
 
-### Key design decisions
+### Completed checkpoint evidence
 
-- Customer registration, login and logout are integrated into the React frontend.
-- Passwords are stored only as Argon2id hashes.
-- A short-lived JWT is carried in an HttpOnly, SameSite=Lax cookie; frontend JavaScript does not store or read the token.
-- CORS uses explicit configured origins with credentials. Unsafe browser requests validate their Origin against the same allowlist.
-- Public registration always creates a `CUSTOMER`; administrator promotion is a deliberate local management action, never a public request field or endpoint.
-- Add a nullable `orders.user_id` foreign key to preserve legacy orders. New orders must always belong to the authenticated user.
-- Customers see only their own orders. Administrators retain the global operations view, including legacy unowned orders.
-- The backend derives identity and generates order references; it never trusts a browser-supplied customer reference as proof of ownership.
-- No changes are planned to the transactional outbox, RabbitMQ, publisher, worker, inbox, retry or DLQ behavior.
+**P5-00 — Baseline inspection and security design**
+- Current main, backend API, database, frontend and CI workflows inspected.
+- Architecture and six implementation checkpoints documented and approved.
+
+**P5-01 — User persistence and migration**
+- Added the SQLAlchemy `User` model with normalized unique email, Argon2id hash storage, CUSTOMER/ADMIN role constraint, active flag and creation timestamp.
+- Added nullable `orders.user_id`, foreign key and index so existing Phase 1–4 orders remain legacy/unowned.
+- Added additive Alembic migration `0006_users_and_order_ownership`; no applied migration was edited.
+- Backend CI runs `alembic upgrade head` against PostgreSQL before tests.
+- CI run [#46293964063](https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46293964063) passed migration validation and the backend suite.
+
+**P5-02 — Registration and authentication API**
+- Added register, login, logout and current-user endpoints under `/api/v1/auth`.
+- Passwords are hashed using Argon2id; API responses never expose hashes.
+- Signed JWT access tokens use a 30-minute expiry and an HttpOnly, SameSite=Lax cookie.
+- Current user and role are loaded from PostgreSQL; roles are not trusted from JWT claims.
+- Generic login failures and dummy-hash verification reduce account enumeration/timing leakage.
+- Credentialed CORS uses a configured explicit allowlist. Authentication mutations validate Origin.
+- Production requires a strong JWT secret, HTTPS CORS origins and Secure cookies; wildcard CORS is rejected.
+- CI run [#46294779135](https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46294779135) passed 50 backend tests and Alembic migration validation.
+
+**P5-03 — Order ownership and authorization**
+- Order creation requires an authenticated user; the API assigns `user_id` and generates the order reference. Client-supplied `customer_reference` is rejected.
+- Customer order history and detail queries are scoped to the authenticated user. Requests for another customer's order return 404.
+- Admins can view all customer orders and legacy unowned Phase 1–4 orders.
+- POST order requests validate Origin. Inventory reservation, order transaction and outbox event remain atomic; event schema and worker behavior are unchanged.
+- CI run [#46295199622](https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46295199622) passed 55 backend tests and Alembic migration validation.
+
+### Key security and compatibility decisions
+
+- Public registration always creates CUSTOMER; no public role-promotion endpoint exists.
+- Admins are provisioned only through a deliberate local management command.
+- Existing orders are not bulk-assigned to new users.
+- Customers cannot see legacy unowned orders; admins retain visibility for operational continuity.
+- No changes are planned to RabbitMQ, publisher, worker, inbox, retry or DLQ behavior.
+- Recruiter demo accounts will be created only by an explicit development-only seed command. The command must never run in production, overwrite existing passwords or elevate existing users.
 
 ### Phase 5 checkpoint plan
 
 | ID | Checkpoint | Status |
 |---|---|---|
 | P5-00 | Baseline inspection and security design | COMPLETE |
-| P5-01 | User persistence and migration | COMPLETE — migration CI validation being added |
-| P5-02 | Registration and authentication API | NOT STARTED |
-| P5-03 | Order ownership and authorization | NOT STARTED |
-| P5-04 | Frontend authentication | NOT STARTED |
-| P5-05 | Role-aware workspaces | NOT STARTED |
+| P5-01 | User persistence and migration | COMPLETE |
+| P5-02 | Registration and authentication API | COMPLETE — 50 backend tests passed |
+| P5-03 | Order ownership and authorization | COMPLETE — 55 backend tests passed |
+| P5-04 | Frontend authentication | IN PROGRESS |
+| P5-05 | Role-aware workspaces and local recruiter demo accounts | NOT STARTED |
 | P5-06 | End-to-end verification and release | NOT STARTED |
 
-Checkpoint evidence and security requirements are specified in `docs/phase-5-authentication-design.md`. A checkpoint is not complete until its acceptance evidence has been verified.
+Checkpoint evidence and security requirements are specified in `docs/phase-5-authentication-design.md`. A checkpoint is complete only after its acceptance evidence has been verified.
