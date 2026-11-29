@@ -409,6 +409,34 @@ The UI must not imply that `CONFIRMED` means the asynchronous worker has finishe
 
 ---
 
+### Phase 4 agreed scope (P4-01)
+
+The owner approved the initial Phase 4 scope on 2026-11-29. Implement a single-user internal operations dashboard first. Authentication, payment processing, product editing/management, and external fulfilment integrations are explicitly deferred to later phases; do not introduce them during the initial dashboard work.
+
+#### Initial user journeys
+
+1. View an operations dashboard with order counts and recent orders.
+2. Browse a read-only product catalogue showing SKU, name, unit price, and available inventory.
+3. Browse paginated order history, newest first, with stable ordering.
+4. Open an order to inspect customer reference, creation time, total, and immutable item snapshots.
+5. Create an order by entering a customer reference, selecting one or more products and quantities, reviewing the total, and submitting.
+6. See order status and asynchronous processing status as separate concepts. An order can be CONFIRMED before a worker result exists; only a persisted processing result may be displayed as READY_FOR_FULFILLMENT.
+
+#### Agreed API additions
+
+- `GET /api/v1/products`: read-only product catalogue; expose product ID, SKU, name, unit price, and available quantity.
+- `GET /api/v1/orders?limit=20&offset=0`: paginated order history, default limit 20, maximum 100, newest first with deterministic tie-breaking by order ID. Response envelope: `items`, `total`, `limit`, `offset`.
+- Extend order read/create responses with nullable processing fields sourced from `order_processing_results`, including `processing_status` and `processed_at`. Preserve existing order fields and routes.
+- Preserve existing create-order behavior and HTTP semantics: 201 success, 404 unknown product, 409 insufficient stock, 422 invalid request.
+- Configure CORS only for the local frontend development origin during development; do not allow arbitrary origins by default.
+
+#### Frontend direction
+
+- Separate React + TypeScript + Vite application, served independently and communicating with FastAPI over HTTP.
+- Initial views: dashboard, read-only product catalogue, order history/detail, and create-order workflow.
+- Keep dependencies and state management modest. Do not rewrite the backend or alter the outbox, publisher, RabbitMQ, worker, inbox, retry, or DLQ architecture.
+- Handle validation, stock conflicts, missing products, server errors, and network failures with clear user-facing feedback.
+
 ## 8. Phase 4 — Frontend and API integration (NEXT)
 
 ### Goal
@@ -464,7 +492,7 @@ These IDs are permanent references. Update the status and evidence in this docum
 | ID | Checkpoint | Completion evidence | Initial status |
 |---|---|---|---|
 | **P4-00** | Baseline inspection and project handover | Current `main`, backend structure, endpoints, CI and this context document inspected/recorded; Phase 4 branch synchronized locally and clean | COMPLETE |
-| **P4-01** | API and UI requirements agreed | User journeys, fields, pagination, status semantics and error handling documented | NOT STARTED |
+| **P4-01** | API and UI requirements agreed | User journeys, fields, pagination, status semantics and error handling documented and approved | COMPLETE |
 | **P4-02** | Frontend architecture and scaffold | React/TypeScript/Vite (or explicitly agreed alternative) scaffolded; dev/build scripts work; frontend structure documented | NOT STARTED |
 | **P4-03** | Read-only product catalogue | Product-list endpoint tested; UI displays product catalogue and stock correctly | NOT STARTED |
 | **P4-04** | Order history and detail API | Paginated order-list endpoint and detail/processing contract tested; existing order GET remains compatible | NOT STARTED |
