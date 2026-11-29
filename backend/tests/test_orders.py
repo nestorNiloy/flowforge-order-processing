@@ -222,3 +222,35 @@ def test_failed_order_does_not_create_outbox_event(client, db_session):
     assert response.status_code == 409
     assert db_session.query(Order).count() == 0
     assert db_session.query(OutboxEvent).count() == 0
+
+
+def test_list_products_returns_read_only_catalogue_in_stable_order(client, db_session):
+    first = add_product(db_session, sku="SKU-001", name="Keyboard", price="79.90", quantity=8)
+    second = add_product(db_session, sku="SKU-002", name="Mouse", price="25.00", quantity=0)
+
+    response = client.get("/api/v1/products")
+
+    assert response.status_code == 200
+    assert response.json() == [
+        {
+            "id": first.id,
+            "sku": "SKU-001",
+            "name": "Keyboard",
+            "unit_price": "79.90",
+            "available_quantity": 8,
+        },
+        {
+            "id": second.id,
+            "sku": "SKU-002",
+            "name": "Mouse",
+            "unit_price": "25.00",
+            "available_quantity": 0,
+        },
+    ]
+
+
+def test_list_products_returns_empty_array_when_catalogue_is_empty(client):
+    response = client.get("/api/v1/products")
+
+    assert response.status_code == 200
+    assert response.json() == []

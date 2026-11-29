@@ -86,3 +86,51 @@ h1 { margin: 7px 0 0; font-size: 25px; font-weight: 600; letter-spacing: -.04em;
   .section-heading { align-items: flex-start; flex-direction: column; }
   .page-footer { flex-direction: column; }
 }
+
+/* Read-only product catalogue */
+.nav-link {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  font: inherit;
+}
+.catalogue-heading { align-items: flex-start; margin-top: 8px; }
+.section-description { margin: 9px 0 0; color: #91a2b7; font-size: 13px; }
+.refresh-button, .error-message button {
+  border: 1px solid #3a5265; border-radius: 7px; padding: 10px 13px;
+  color: #c5d5e1; background: #17283a; cursor: pointer; font: inherit; font-size: 11px;
+}
+.catalogue-summary {
+  display: flex; justify-content: space-between; margin: 25px 0 12px;
+  color: #91a2b7; font: 10px "DM Mono", monospace; letter-spacing: .06em;
+}
+.product-table-wrap { overflow-x: auto; border: 1px solid #27384c; border-radius: 11px; background: #111d2c; }
+.product-table { width: 100%; border-collapse: collapse; text-align: left; }
+.product-table th {
+  padding: 15px 18px; color: #8194aa; background: #142235;
+  font: 9px "DM Mono", monospace; letter-spacing: .09em; white-space: nowrap;
+}
+.product-table td { padding: 17px 18px; border-top: 1px solid #26364a; color: #b7c5d4; font-size: 12px; }
+.product-name { display: block; color: #e7edf5; font-weight: 600; }
+.product-id { display: block; margin-top: 5px; color: #71849b; font: 9px "DM Mono", monospace; }
+.sku-cell { color: #9eb1c5 !important; font: 10px "DM Mono", monospace !important; }
+.price-cell { color: #dce8ee !important; font-variant-numeric: tabular-nums; }
+.stock-pill {
+  display: inline-block; padding: 6px 9px; border: 1px solid #2d6258; border-radius: 20px;
+  color: #8be0c5; background: #173b37; font-size: 10px; white-space: nowrap;
+}
+.stock-pill.out-of-stock { border-color: #70484c; color: #e4a0a0; background: #39252d; }
+.catalogue-message {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 9px;
+  margin-top: 20px; padding: 24px; border: 1px solid #2a3c50; border-radius: 10px;
+  color: #a7b7c8; background: #111d2c; font-size: 13px;
+}
+.error-message { border-color: #70484c; color: #e5b0b0; }
+.error-message strong { color: #f0c4c4; }
+.text-action { margin-top: 17px; padding: 0; border: 0; color: #83ddc1; background: none; cursor: pointer; font: inherit; font-size: 11px; }
+@media (max-width: 760px) {
+  .catalogue-heading { flex-direction: column; }
+  .product-table th, .product-table td { padding: 13px 11px; }
+}
