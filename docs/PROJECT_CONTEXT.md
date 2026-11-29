@@ -71,7 +71,7 @@ A direct database-write-plus-message-publish approach is unsafe because PostgreS
 | Local orchestration | Docker Compose |
 | Automated tests | pytest, FastAPI TestClient, PostgreSQL and RabbitMQ integration services |
 | CI | GitHub Actions |
-| Frontend | **Not implemented yet** |
+| Frontend | React + TypeScript + Vite (`frontend/`); product catalogue view integrated with API |
 
 The backend currently uses Python 3.12 in GitHub Actions. The README's local prerequisites specify Python 3.12+ and Docker Desktop with Docker Compose.
 
@@ -217,6 +217,7 @@ Implemented order creation and retrieval:
 
 - `POST /api/v1/orders` creates an order.
 - `GET /api/v1/orders/{order_id}` retrieves an order and its item snapshots.
+- `GET /api/v1/products` returns the read-only product catalogue (ID, SKU, name, unit price and available quantity), ordered by product ID.
 - Request validation rejects blank customer references, invalid product IDs/quantities, empty item lists and duplicate product lines.
 - Product-not-found returns HTTP 404.
 - Insufficient inventory returns HTTP 409.
@@ -334,7 +335,9 @@ The repository tree at the start of Phase 4 contains the following key paths:
 │   │   │   ├── processed_message.py
 │   │   │   └── product.py
 │   │   ├── routers/orders.py
+│   │   ├── routers/products.py
 │   │   ├── schemas/order.py
+│   │   ├── schemas/product.py
 │   │   └── services/order_service.py
 │   ├── migrations/
 │   │   └── versions/
@@ -348,13 +351,21 @@ The repository tree at the start of Phase 4 contains the following key paths:
 │       ├── test_orders.py
 │       ├── test_publisher.py
 │       └── test_worker.py
+├── frontend/
+│   ├── package.json
+│   ├── vite.config.ts
+│   └── src/
+│       ├── App.tsx
+│       ├── main.tsx
+│       ├── styles.css
+│       └── vite-env.d.ts
 ├── docker-compose.yml
 └── docs/
     ├── phase-3-architecture.md
     └── PROJECT_CONTEXT.md
 ```
 
-**Frontend inspection result:** There is currently no frontend directory, package manifest, frontend build configuration or frontend CI workflow in the repository. The frontend is genuinely a new implementation, not an existing UI that merely needs connecting.
+**Frontend implementation result (Phase 4):** The repository now contains a React + TypeScript + Vite application under `frontend/`, with a separate Frontend CI workflow. The initial dashboard shell is in place and the Products view consumes the read-only product API. Order history, order details and order creation are still planned.
 
 ### Important backend files to inspect before frontend integration
 
@@ -494,7 +505,7 @@ These IDs are permanent references. Update the status and evidence in this docum
 | **P4-00** | Baseline inspection and project handover | Current `main`, backend structure, endpoints, CI and this context document inspected/recorded; Phase 4 branch synchronized locally and clean | COMPLETE |
 | **P4-01** | API and UI requirements agreed | User journeys, fields, pagination, status semantics and error handling documented and approved | COMPLETE |
 | **P4-02** | Frontend architecture and scaffold | React/TypeScript/Vite scaffolded; dev/build scripts work in Frontend CI; frontend structure documented | COMPLETE |
-| **P4-03** | Read-only product catalogue | Product-list endpoint tested; UI displays product catalogue and stock correctly | NOT STARTED |
+| **P4-03** | Read-only product catalogue | Product-list endpoint tested; UI displays product catalogue and stock correctly | COMPLETE |
 | **P4-04** | Order history and detail API | Paginated order-list endpoint and detail/processing contract tested; existing order GET remains compatible | NOT STARTED |
 | **P4-05** | Dashboard and order views | UI displays order history, details, totals, timestamps and distinct order/processing states | NOT STARTED |
 | **P4-06** | Order creation workflow | UI submits valid orders through the real API and handles 404/409/422 responses | NOT STARTED |
@@ -642,8 +653,9 @@ Do not automatically rebuild every service after a documentation-only change. Ch
 - The owner locally switched to `main`, pulled with fast-forward-only and observed a clean, synchronized working tree.
 - The owner fetched `origin`, switched to track `origin/feature/phase-4-foundation`, and observed `## feature/phase-4-foundation...origin/feature/phase-4-foundation` with no changes.
 - The repository contains a complete backend implementation but no frontend application.
-- The current order API supports create and retrieve-by-ID, but not product listing or order listing.
-- Phase 4 should start by confirming requirements and API contracts, then add the frontend incrementally.
+- The order API supports create and retrieve-by-ID; product listing is now implemented at `GET /api/v1/products`. Order listing remains planned.
+- The React + TypeScript + Vite frontend and separate Frontend CI workflow are present on `feature/phase-4-foundation`.
+- Phase 4 requirements are agreed; P4-03 product catalogue implementation has passed Backend CI and Frontend CI on commit `3c1808acb05670cb1b0b3bbf7aeed8c5fb57fb39`.
 
 ### Phase 4 branch
 
@@ -661,10 +673,10 @@ Verified PowerShell output:
 
 ### Current checkpoint
 
-**P4-03 — Read-only product catalogue**
+**P4-04 — Order history and detail API**
 
 - Status: `NOT STARTED`.
-- Next: add and test a read-only `GET /api/v1/products` endpoint, then connect the product catalogue view to real API data.
+- Next: implement bounded, deterministic order-history pagination and expose processing status without changing existing order response semantics.
 
 **Completed checkpoint: P4-01 — API and UI requirements agreed**
 
@@ -717,8 +729,20 @@ Whenever a checkpoint is completed:
 5. Tell the owner explicitly: **“Completed checkpoint: [ID] — [exact title].”**
 6. If the checkpoint is only partly complete, leave it `IN PROGRESS` and state what evidence remains.
 
+### Completed checkpoint: P4-03 — Read-only product catalogue
+
+- Status: `COMPLETE` (2026-11-29).
+- Added `GET /api/v1/products`, returning ID, SKU, name, unit price and available quantity in stable ID order.
+- Added Pydantic read schema and backend tests for populated and empty catalogues.
+- Added local-development CORS allowlist for Vite origins only; no wildcard origins.
+- Connected the frontend Products view to the API, including loading, empty and error states.
+- Backend CI passed: https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46262880770.
+- Frontend CI passed: https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46262880774.
+- Both runs verified on commit `3c1808acb05670cb1b0b3bbf7aeed8c5fb57fb39`.
+- Live browser/API workflow remains to be manually exercised during the later integration checkpoint.
+
 ### Handover summary for the next conversation
 
-FlowForge's backend Phase 1–3 is complete and merged into main. Do not restart or redesign it. Phase 4 checkpoints P4-00 through P4-02 are complete. The current branch is `feature/phase-4-foundation`; the remote head is `73e0d79a13e52617bcd7bbd42a9438a306aec958`. Continue with P4-03: implement and test the read-only product catalogue API and connect the frontend product view. Authentication, payments, product editing, and external fulfilment remain deferred to later phases.
+FlowForge's backend Phase 1–3 is complete and merged into main. Do not restart or redesign it. Phase 4 checkpoints P4-00 through P4-03 are complete. The current branch is `feature/phase-4-foundation`; the latest verified implementation commit is `3c1808acb05670cb1b0b3bbf7aeed8c5fb57fb39` (the context-document update will advance the branch). Continue with P4-04: implement paginated order history and the detail/processing API contract. Authentication, payment processing, product editing/management and external fulfilment remain deferred to later phases.
 
 **Do not claim a checkpoint is complete without checking its evidence.**
