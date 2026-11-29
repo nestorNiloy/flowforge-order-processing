@@ -92,7 +92,7 @@ function App() {
   const [createdOrderNotice, setCreatedOrderNotice] = useState("");
 
   useEffect(() => {
-    if (activeView !== "products") return;
+    if (activeView !== "products" && activeView !== "create") return;
     const controller = new AbortController();
     async function loadProducts() {
       setProductsLoading(true);
