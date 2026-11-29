@@ -2,11 +2,12 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from uuid import uuid4
 
-from sqlalchemy import select, update
-from sqlalchemy.orm import Session
+from sqlalchemy import func, select, update
+from sqlalchemy.orm import Session, selectinload
 
 from app.models.order import Order, OrderItem, OrderStatus
 from app.models.outbox_event import OutboxEvent
+from app.models.processed_message import OrderProcessingResult
 from app.models.product import Product
 from app.schemas.order import OrderCreate
 
@@ -33,7 +34,6 @@ def create_order(db: Session, payload: OrderCreate) -> Order:
         snapshots: list[tuple[int, str, Decimal, int]] = []
         total = Decimal("0.00")
 
-        # A stable lock/update order reduces deadlock risk for overlapping orders.
         for item in sorted(payload.items, key=lambda line: line.product_id):
             exists = db.scalar(select(Product.id).where(Product.id == item.product_id))
             if exists is None:
@@ -113,8 +113,37 @@ def create_order(db: Session, payload: OrderCreate) -> Order:
 
 
 def get_order(db: Session, order_id: int) -> Order | None:
-    from sqlalchemy.orm import selectinload
-
     return db.scalar(
         select(Order).options(selectinload(Order.items)).where(Order.id == order_id)
     )
+
+
+def get_order_processing_result(
+    db: Session, order_id: int
+) -> OrderProcessingResult | None:
+    return db.scalar(
+        select(OrderProcessingResult).where(OrderProcessingResult.order_id == order_id)
+    )
+
+
+def list_orders(
+    db: Session, *, limit: int = 20, offset: int = 0
+) -> tuple[list[tuple[Order, str | None, datetime | None]], int]:
+    """Return a bounded page with optional downstream processing information."""
+    total = db.scalar(select(func.count()).select_from(Order)) or 0
+    rows = db.execute(
+        select(
+            Order,
+            OrderProcessingResult.processing_status,
+            OrderProcessingResult.processed_at,
+        )
+        .outerjoin(
+            OrderProcessingResult,
+            OrderProcessingResult.order_id == Order.id,
+        )
+        .options(selectinload(Order.items))
+        .order_by(Order.created_at.desc(), Order.id.desc())
+        .limit(limit)
+        .offset(offset)
+    ).all()
+    return [(order, processing_status, processed_at) for order, processing_status, processed_at in rows], total

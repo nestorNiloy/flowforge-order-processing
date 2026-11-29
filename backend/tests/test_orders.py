@@ -254,3 +254,68 @@ def test_list_products_returns_empty_array_when_catalogue_is_empty(client):
 
     assert response.status_code == 200
     assert response.json() == []
+
+
+
+def test_list_orders_returns_paginated_newest_first_with_processing_status(client, db_session):
+    from datetime import datetime, timezone
+    from app.models import OrderProcessingResult, ProcessedMessage
+
+    product = add_product(db_session)
+    first = client.post("/api/v1/orders", json=order_payload(product.id, quantity=1)).json()
+    second = client.post("/api/v1/orders", json=order_payload(product.id, quantity=1)).json()
+
+    processed_at = datetime.now(timezone.utc)
+    event_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    db_session.add(
+        ProcessedMessage(
+            event_id=event_id,
+            event_type="OrderCreated",
+            schema_version=1,
+            aggregate_type="order",
+            aggregate_id=str(first["id"]),
+        )
+    )
+    db_session.flush()
+    db_session.add(
+        OrderProcessingResult(
+            event_id=event_id,
+            order_id=first["id"],
+            customer_reference="demo-customer-001",
+            total_amount="79.90",
+            processing_status="READY_FOR_FULFILLMENT",
+            processed_at=processed_at,
+        )
+    )
+    db_session.commit()
+
+    response = client.get("/api/v1/orders?limit=1&offset=0")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total"] == 2
+    assert body["limit"] == 1
+    assert body["offset"] == 0
+    assert len(body["items"]) == 1
+    assert body["items"][0]["id"] == second["id"]
+    assert body["items"][0]["processing_status"] is None
+
+    detail = client.get(f"/api/v1/orders/{first['id']}")
+    assert detail.status_code == 200
+    assert detail.json()["status"] == "CONFIRMED"
+    assert detail.json()["processing_status"] == "READY_FOR_FULFILLMENT"
+    assert detail.json()["processed_at"] is not None
+
+
+def test_list_orders_returns_empty_page(client):
+    response = client.get("/api/v1/orders")
+
+    assert response.status_code == 200
+    assert response.json() == {"items": [], "total": 0, "limit": 20, "offset": 0}
+
+
+@pytest.mark.parametrize("query", ["?limit=0", "?limit=101", "?offset=-1"])
+def test_list_orders_rejects_invalid_pagination(client, query):
+    response = client.get(f"/api/v1/orders{query}")
+
+    assert response.status_code == 422
