@@ -155,7 +155,7 @@ The outbox publisher and consumer are independently runnable processes. The API 
 - Replay the same event and confirm that idempotency prevents a second downstream result.
 - Verify publisher recovery after a broker outage and worker recovery after a restart without losing pending work.
 - Record repeatable PowerShell commands, expected observations and operational cleanup guidance.
-- **Status: in progress.**
+- **Status: complete.** Local runtime verification confirmed the full order path with matching event IDs across the outbox, inbox and processing result. Replaying the same event left exactly one inbox record and one downstream result. During a controlled RabbitMQ outage, order creation continued and its outbox row remained pending; after broker restart, the publisher reconnected and the event was processed. During a separate worker stop, a published message waited in the primary queue; after worker restart, it was consumed and its result persisted. The controlled Phase 3.4 retry/DLQ test was also confirmed against live RabbitMQ and PostgreSQL.
 
 ## Acceptance criteria
 
@@ -172,6 +172,10 @@ The outbox publisher and consumer are independently runnable processes. The API 
 - Retry attempts are bounded; exhausted messages are inspectable in a durable dead-letter queue.
 - A failed retry/DLQ handoff leaves the original message eligible for redelivery.
 - CI tests database behavior and messaging integration without relying on external hosted services.
+- A broker outage leaves committed outbox events durable and eligible for publication after broker recovery.
+- A worker restart resumes consumption of messages waiting in the durable primary queue.
+- Replaying a successfully processed event does not create a second downstream processing result.
+- Operational verification steps avoid destructive database-volume and queue cleanup.
 
 ## Engineering constraints
 
