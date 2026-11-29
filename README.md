@@ -48,7 +48,6 @@ Prerequisites: Docker Desktop with Docker Compose, Git and Python 3.12+.
 ~~~powershell
 git clone https://github.com/nestorNiloy/flowforge-order-processing.git
 cd flowforge-order-processing
-git switch feature/phase-4-foundation
 docker compose up -d --build
 ~~~
 
