@@ -8,9 +8,36 @@ type Product = {
   available_quantity: number;
 };
 
+type OrderSummary = {
+  id: number;
+  customer_reference: string;
+  status: string;
+  total_amount: string;
+  created_at: string;
+  processing_status: string | null;
+  processed_at: string | null;
+};
+
+type OrderItem = {
+  product_id: number;
+  product_name_snapshot: string;
+  unit_price_snapshot: string;
+  quantity: number;
+};
+
+type OrderDetail = OrderSummary & { items: OrderItem[] };
+
+type OrderPage = {
+  items: OrderSummary[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+
 type View = "overview" | "orders" | "products";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
+const PAGE_SIZE = 10;
 
 const navigation: { label: string; number: string; view: View }[] = [
   { label: "Overview", number: "01", view: "overview" },
@@ -18,229 +45,301 @@ const navigation: { label: string; number: string; view: View }[] = [
   { label: "Products", number: "03", view: "products" },
 ];
 
-const euro = new Intl.NumberFormat("en-DE", {
-  style: "currency",
-  currency: "EUR",
+const euro = new Intl.NumberFormat("en-DE", { style: "currency", currency: "EUR" });
+const dateTime = new Intl.DateTimeFormat("en-GB", {
+  dateStyle: "medium",
+  timeStyle: "short",
 });
+
+function formatDate(value: string) {
+  return dateTime.format(new Date(value));
+}
+
+function StatusPill({ value, kind }: { value: string | null; kind: "order" | "processing" }) {
+  if (!value) {
+    return <span className="state-pill state-pending">Awaiting event processing</span>;
+  }
+  const normalized = value.toLowerCase().replaceAll("_", " ");
+  const className = kind === "processing" && value === "READY_FOR_FULFILLMENT"
+    ? "state-pill state-success"
+    : "state-pill state-neutral";
+  return <span className={className}>{normalized}</span>;
+}
 
 function App() {
   const [activeView, setActiveView] = useState<View>("overview");
   const [products, setProducts] = useState<Product[]>([]);
   const [productsLoading, setProductsLoading] = useState(false);
   const [productsError, setProductsError] = useState("");
+  const [orders, setOrders] = useState<OrderSummary[]>([]);
+  const [ordersTotal, setOrdersTotal] = useState(0);
+  const [ordersOffset, setOrdersOffset] = useState(0);
+  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [ordersError, setOrdersError] = useState("");
+  const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null);
+  const [orderDetail, setOrderDetail] = useState<OrderDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState("");
 
   useEffect(() => {
     if (activeView !== "products") return;
-
     const controller = new AbortController();
     async function loadProducts() {
       setProductsLoading(true);
       setProductsError("");
       try {
-        const response = await fetch(`${API_BASE_URL}/api/v1/products`, {
-          signal: controller.signal,
-        });
-        if (!response.ok) {
-          throw new Error(`The catalogue request failed (HTTP ${response.status}).`);
-        }
-        const data: Product[] = await response.json();
-        setProducts(data);
+        const response = await fetch(`${API_BASE_URL}/api/v1/products`, { signal: controller.signal });
+        if (!response.ok) throw new Error(`The catalogue request failed (HTTP ${response.status}).`);
+        setProducts(await response.json() as Product[]);
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") return;
-        setProductsError(
-          error instanceof Error ? error.message : "Unable to load the product catalogue.",
-        );
+        setProductsError(error instanceof Error ? error.message : "Unable to load the product catalogue.");
       } finally {
         if (!controller.signal.aborted) setProductsLoading(false);
       }
     }
-
     void loadProducts();
     return () => controller.abort();
   }, [activeView]);
 
+  useEffect(() => {
+    if (activeView !== "orders" && activeView !== "overview") return;
+    const controller = new AbortController();
+    async function loadOrders() {
+      setOrdersLoading(true);
+      setOrdersError("");
+      try {
+        const offset = activeView === "overview" ? 0 : ordersOffset;
+        const response = await fetch(
+          `${API_BASE_URL}/api/v1/orders?limit=${PAGE_SIZE}&offset=${offset}`,
+          { signal: controller.signal },
+        );
+        if (!response.ok) throw new Error(`The order history request failed (HTTP ${response.status}).`);
+        const page = await response.json() as OrderPage;
+        setOrders(page.items);
+        setOrdersTotal(page.total);
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        setOrdersError(error instanceof Error ? error.message : "Unable to load order history.");
+      } finally {
+        if (!controller.signal.aborted) setOrdersLoading(false);
+      }
+    }
+    void loadOrders();
+    return () => controller.abort();
+  }, [activeView, ordersOffset]);
+
+  useEffect(() => {
+    if (selectedOrderId === null) {
+      setOrderDetail(null);
+      setDetailError("");
+      return;
+    }
+    const controller = new AbortController();
+    async function loadOrderDetail() {
+      setDetailLoading(true);
+      setDetailError("");
+      setOrderDetail(null);
+      try {
+        const response = await fetch(`${API_BASE_URL}/api/v1/orders/${selectedOrderId}`, {
+          signal: controller.signal,
+        });
+        if (response.status === 404) throw new Error("This order no longer exists.");
+        if (!response.ok) throw new Error(`The order detail request failed (HTTP ${response.status}).`);
+        setOrderDetail(await response.json() as OrderDetail);
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        setDetailError(error instanceof Error ? error.message : "Unable to load order details.");
+      } finally {
+        if (!controller.signal.aborted) setDetailLoading(false);
+      }
+    }
+    void loadOrderDetail();
+    return () => controller.abort();
+  }, [selectedOrderId]);
+
   const pageTitle = navigation.find((item) => item.view === activeView)?.label ?? "Overview";
+  const processedOnPage = orders.filter((order) => order.processing_status !== null).length;
+  const pendingOnPage = orders.length - processedOnPage;
+
+  function openOrders() {
+    setOrdersOffset(0);
+    setSelectedOrderId(null);
+    setActiveView("orders");
+  }
 
   return (
     <div className="app-shell">
       <aside className="sidebar">
         <a className="brand" href="/" aria-label="FlowForge home" onClick={(event) => {
           event.preventDefault();
+          setSelectedOrderId(null);
           setActiveView("overview");
         }}>
           <span className="brand-mark">F</span>
-          <span>
-            <strong>FlowForge</strong>
-            <small>ORDER OPERATIONS</small>
-          </span>
+          <span><strong>FlowForge</strong><small>ORDER OPERATIONS</small></span>
         </a>
-
         <div className="sidebar-label">WORKSPACE</div>
         <nav aria-label="Main navigation">
           {navigation.map((item) => (
             <button
               className={activeView === item.view ? "nav-link active" : "nav-link"}
               key={item.number}
-              onClick={() => setActiveView(item.view)}
+              onClick={() => {
+                setSelectedOrderId(null);
+                if (item.view === "orders") setOrdersOffset(0);
+                setActiveView(item.view);
+              }}
               type="button"
             >
-              <span className="nav-indicator" />
-              {item.label}
+              <span className="nav-indicator" />{item.label}
             </button>
           ))}
         </nav>
-
-        <div className="sidebar-footer">
-          <span className="status-dot" />
-          API integration in progress
-        </div>
+        <div className="sidebar-footer"><span className="status-dot" />Connected to API workspace</div>
       </aside>
 
       <main className="main-content" id="workspace">
         <header className="topbar">
-          <div>
-            <span className="eyebrow">OPERATIONS / WORKSPACE</span>
-            <h1>{pageTitle}</h1>
-          </div>
-          <div className="environment">
-            <span className="environment-dot" />
-            DEVELOPMENT
-          </div>
+          <div><span className="eyebrow">OPERATIONS / WORKSPACE</span><h1>{pageTitle}</h1></div>
+          <div className="environment"><span className="environment-dot" />DEVELOPMENT</div>
         </header>
 
         {activeView === "products" ? (
           <section className="catalogue">
             <div className="section-heading catalogue-heading">
-              <div>
-                <span className="eyebrow">INVENTORY / CATALOGUE</span>
-                <h2>Products</h2>
-                <p className="section-description">
-                  Live product and available-stock information from the FlowForge API.
-                </p>
+              <div><span className="eyebrow">INVENTORY / CATALOGUE</span><h2>Products</h2>
+                <p className="section-description">Live product and available-stock information from the FlowForge API.</p>
               </div>
-              <button
-                className="refresh-button"
-                onClick={() => setActiveView("overview")}
-                type="button"
-              >
-                Back to overview
-              </button>
             </div>
-
             {productsLoading && <div className="catalogue-message">Loading product catalogue…</div>}
-            {productsError && (
-              <div className="catalogue-message error-message" role="alert">
-                <strong>Could not load products</strong>
-                <span>{productsError}</span>
-                <button type="button" onClick={() => setActiveView("overview")}>
-                  Return to overview
-                </button>
-              </div>
-            )}
+            {productsError && <div className="catalogue-message error-message" role="alert">
+              <strong>Could not load products</strong><span>{productsError}</span>
+            </div>}
             {!productsLoading && !productsError && products.length === 0 && (
-              <div className="catalogue-message">
-                No products are currently available in the catalogue.
-              </div>
+              <div className="catalogue-message">No products are currently available in the catalogue.</div>
             )}
-            {!productsLoading && !productsError && products.length > 0 && (
-              <>
-                <div className="catalogue-summary">
-                  <span>{products.length} {products.length === 1 ? "product" : "products"}</span>
-                  <span>Read-only inventory</span>
-                </div>
-                <div className="product-table-wrap">
-                  <table className="product-table">
-                    <thead>
-                      <tr>
-                        <th>PRODUCT</th>
-                        <th>SKU</th>
-                        <th>UNIT PRICE</th>
-                        <th>AVAILABLE</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {products.map((product) => (
-                        <tr key={product.id}>
-                          <td>
-                            <span className="product-name">{product.name}</span>
-                            <span className="product-id">ID / {product.id}</span>
-                          </td>
-                          <td className="sku-cell">{product.sku}</td>
-                          <td className="price-cell">{euro.format(Number(product.unit_price))}</td>
-                          <td>
-                            <span className={product.available_quantity > 0 ? "stock-pill" : "stock-pill out-of-stock"}>
-                              {product.available_quantity.toLocaleString("en-DE")} units
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            )}
+            {!productsLoading && !productsError && products.length > 0 && <>
+              <div className="catalogue-summary"><span>{products.length} {products.length === 1 ? "product" : "products"}</span><span>Read-only inventory</span></div>
+              <div className="product-table-wrap"><table className="product-table">
+                <thead><tr><th>PRODUCT</th><th>SKU</th><th>UNIT PRICE</th><th>AVAILABLE</th></tr></thead>
+                <tbody>{products.map((product) => <tr key={product.id}>
+                  <td><span className="product-name">{product.name}</span><span className="product-id">ID / {product.id}</span></td>
+                  <td className="sku-cell">{product.sku}</td>
+                  <td className="price-cell">{euro.format(Number(product.unit_price))}</td>
+                  <td><span className={product.available_quantity > 0 ? "stock-pill" : "stock-pill out-of-stock"}>
+                    {product.available_quantity.toLocaleString("en-DE")} units
+                  </span></td>
+                </tr>)}</tbody>
+              </table></div>
+            </>}
           </section>
-        ) : activeView === "overview" ? (
+        ) : activeView === "orders" ? (
+          <section className="orders-view">
+            <div className="section-heading catalogue-heading">
+              <div><span className="eyebrow">ORDER MANAGEMENT / HISTORY</span><h2>Order history</h2>
+                <p className="section-description">Orders are listed newest first. Processing status is recorded separately by the background worker.</p>
+              </div>
+              <button className="refresh-button" type="button" onClick={() => setOrdersOffset(0)}>Latest orders</button>
+            </div>
+            {ordersLoading && <div className="catalogue-message">Loading order history…</div>}
+            {ordersError && <div className="catalogue-message error-message" role="alert">
+              <strong>Could not load orders</strong><span>{ordersError}</span>
+              <button className="refresh-button" type="button" onClick={() => setOrdersOffset(0)}>Try again</button>
+            </div>}
+            {!ordersLoading && !ordersError && orders.length === 0 && (
+              <div className="catalogue-message">No orders have been created yet.</div>
+            )}
+            {!ordersLoading && !ordersError && orders.length > 0 && <>
+              <div className="catalogue-summary"><span>{ordersTotal.toLocaleString("en-DE")} total orders</span>
+                <span>Showing {ordersOffset + 1}–{Math.min(ordersOffset + orders.length, ordersTotal)}</span>
+              </div>
+              <div className="order-table-wrap"><table className="order-table">
+                <thead><tr><th>ORDER</th><th>CUSTOMER REF.</th><th>CREATED</th><th>ORDER STATUS</th><th>PROCESSING</th><th>TOTAL</th></tr></thead>
+                <tbody>{orders.map((order) => <tr key={order.id}>
+                  <td><button className="order-link" type="button" onClick={() => setSelectedOrderId(order.id)}>#{order.id} · View</button></td>
+                  <td>{order.customer_reference}</td><td>{formatDate(order.created_at)}</td>
+                  <td><StatusPill value={order.status} kind="order" /></td>
+                  <td><StatusPill value={order.processing_status} kind="processing" /></td>
+                  <td className="price-cell">{euro.format(Number(order.total_amount))}</td>
+                </tr>)}</tbody>
+              </table></div>
+              <div className="pagination">
+                <span>Page {Math.floor(ordersOffset / PAGE_SIZE) + 1} of {Math.max(1, Math.ceil(ordersTotal / PAGE_SIZE))}</span>
+                <div>
+                  <button className="refresh-button" type="button" disabled={ordersOffset === 0 || ordersLoading}
+                    onClick={() => setOrdersOffset(Math.max(0, ordersOffset - PAGE_SIZE))}>Previous</button>
+                  <button className="refresh-button" type="button" disabled={ordersOffset + PAGE_SIZE >= ordersTotal || ordersLoading}
+                    onClick={() => setOrdersOffset(ordersOffset + PAGE_SIZE)}>Next</button>
+                </div>
+              </div>
+            </>}
+            {selectedOrderId !== null && <section className="order-detail" aria-live="polite">
+              <div className="detail-heading"><div><span className="eyebrow">ORDER / DETAIL</span><h2>Order #{selectedOrderId}</h2></div>
+                <button className="refresh-button" type="button" onClick={() => setSelectedOrderId(null)}>Close detail</button>
+              </div>
+              {detailLoading && <div className="catalogue-message">Loading order details…</div>}
+              {detailError && <div className="catalogue-message error-message" role="alert">{detailError}</div>}
+              {orderDetail && <>
+                <div className="detail-grid">
+                  <div><span className="detail-label">CUSTOMER REFERENCE</span><strong>{orderDetail.customer_reference}</strong></div>
+                  <div><span className="detail-label">CREATED</span><strong>{formatDate(orderDetail.created_at)}</strong></div>
+                  <div><span className="detail-label">ORDER STATUS</span><StatusPill value={orderDetail.status} kind="order" /></div>
+                  <div><span className="detail-label">PROCESSING STATUS</span><StatusPill value={orderDetail.processing_status} kind="processing" /></div>
+                  <div><span className="detail-label">PROCESSED AT</span><strong>{orderDetail.processed_at ? formatDate(orderDetail.processed_at) : "Not processed yet"}</strong></div>
+                  <div><span className="detail-label">ORDER TOTAL</span><strong>{euro.format(Number(orderDetail.total_amount))}</strong></div>
+                </div>
+                <h3 className="detail-subtitle">Items · immutable order snapshots</h3>
+                <div className="order-table-wrap"><table className="order-table">
+                  <thead><tr><th>PRODUCT SNAPSHOT</th><th>PRODUCT ID</th><th>QUANTITY</th><th>UNIT PRICE</th><th>LINE TOTAL</th></tr></thead>
+                  <tbody>{orderDetail.items.map((item) => <tr key={item.product_id}>
+                    <td>{item.product_name_snapshot}</td><td>{item.product_id}</td><td>{item.quantity}</td>
+                    <td>{euro.format(Number(item.unit_price_snapshot))}</td>
+                    <td>{euro.format(Number(item.unit_price_snapshot) * item.quantity)}</td>
+                  </tr>)}</tbody>
+                </table></div>
+              </>}
+            </section>}
+          </section>
+        ) : (
           <>
             <section className="welcome-panel">
-              <div className="welcome-copy">
-                <span className="eyebrow accent">EVENT-DRIVEN ORDER PROCESSING</span>
+              <div className="welcome-copy"><span className="eyebrow accent">EVENT-DRIVEN ORDER PROCESSING</span>
                 <h2>One clear view of your order operations.</h2>
-                <p>
-                  Monitor orders, inventory reservations, and asynchronous
-                  processing from one workspace.
-                </p>
+                <p>Monitor orders, inventory reservations, and asynchronous processing from one workspace.</p>
               </div>
-              <div className="flow-graphic" aria-hidden="true">
-                <span className="flow-node">ORDER</span>
-                <span className="flow-line" />
-                <span className="flow-node highlighted">EVENT</span>
-                <span className="flow-line" />
-                <span className="flow-node">WORKER</span>
+              <div className="flow-graphic" aria-hidden="true"><span className="flow-node">ORDER</span><span className="flow-line" />
+                <span className="flow-node highlighted">EVENT</span><span className="flow-line" /><span className="flow-node">WORKER</span>
               </div>
             </section>
-
-            <section className="section-heading">
-              <div>
-                <span className="eyebrow">YOUR WORKSPACE</span>
-                <h2>Operations at a glance</h2>
-              </div>
-              <span className="coming-soon">MORE LIVE METRICS IN PROGRESS</span>
-            </section>
-
-            <section className="empty-grid" aria-label="Dashboard modules">
-              <article className="module-card">
-                <span className="module-index">01 / ORDERS</span>
-                <h3>Order activity</h3>
-                <p>Order counts and recent activity will appear here once connected.</p>
-                <span className="module-state">Order API integration planned</span>
-              </article>
-              <article className="module-card">
-                <span className="module-index">02 / INVENTORY</span>
-                <h3>Product availability</h3>
-                <p>Browse the live product catalogue and current available quantities.</p>
-                <button className="text-action" onClick={() => setActiveView("products")} type="button">
-                  Open product catalogue →
-                </button>
-              </article>
-              <article className="module-card">
-                <span className="module-index">03 / PROCESSING</span>
-                <h3>Event processing</h3>
-                <p>See when an order has a persisted downstream processing result.</p>
-                <span className="module-state">Processing visibility planned</span>
-              </article>
-            </section>
+            <section className="section-heading"><div><span className="eyebrow">YOUR WORKSPACE</span><h2>Operations at a glance</h2></div>
+              <span className="coming-soon">LIVE API SUMMARY</span></section>
+            {ordersError ? <div className="catalogue-message error-message" role="alert">{ordersError}</div> :
+              ordersLoading ? <div className="catalogue-message">Loading recent order activity…</div> : <>
+                <section className="summary-grid">
+                  <article className="summary-card"><span className="module-index">01 / ORDERS</span><strong>{ordersTotal.toLocaleString("en-DE")}</strong><span>Total orders recorded</span></article>
+                  <article className="summary-card"><span className="module-index">02 / PROCESSED</span><strong>{processedOnPage}</strong><span>Processed in latest {orders.length} orders</span></article>
+                  <article className="summary-card"><span className="module-index">03 / PENDING</span><strong>{pendingOnPage}</strong><span>Awaiting worker result in latest {orders.length}</span></article>
+                </section>
+                <section className="section-heading"><div><span className="eyebrow">LATEST ACTIVITY</span><h2>Recent orders</h2></div>
+                  <button className="text-action" type="button" onClick={openOrders}>View all orders →</button></section>
+                {orders.length === 0 ? <div className="catalogue-message">No orders yet. Create an order through the API to see it here.</div> :
+                  <div className="order-table-wrap"><table className="order-table">
+                    <thead><tr><th>ORDER</th><th>CUSTOMER REF.</th><th>ORDER STATUS</th><th>PROCESSING</th><th>TOTAL</th></tr></thead>
+                    <tbody>{orders.slice(0, 5).map((order) => <tr key={order.id}>
+                      <td><button className="order-link" type="button" onClick={() => { setSelectedOrderId(order.id); setActiveView("orders"); }}>#{order.id} · View</button></td>
+                      <td>{order.customer_reference}</td><td><StatusPill value={order.status} kind="order" /></td>
+                      <td><StatusPill value={order.processing_status} kind="processing" /></td>
+                      <td className="price-cell">{euro.format(Number(order.total_amount))}</td>
+                    </tr>)}</tbody>
+                  </table></div>}
+              </>}
+            <section className="section-heading"><div><span className="eyebrow">INVENTORY</span><h2>Product availability</h2></div>
+              <button className="text-action" type="button" onClick={() => setActiveView("products")}>Open catalogue →</button></section>
           </>
-        ) : (
-          <div className="catalogue-message">
-            Order history will be connected in the next API checkpoint.
-          </div>
         )}
 
-        <footer className="page-footer">
-          <span>FLOWFORGE · EVENT-DRIVEN ORDER PROCESSING</span>
-          <span>PHASE 4 · FOUNDATION</span>
-        </footer>
+        <footer className="page-footer"><span>FLOWFORGE · EVENT-DRIVEN ORDER PROCESSING</span><span>PHASE 4 · FOUNDATION</span></footer>
       </main>
     </div>
   );
