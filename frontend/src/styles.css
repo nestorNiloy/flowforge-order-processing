@@ -227,3 +227,8 @@ h1 { margin: 7px 0 0; font-size: 25px; font-weight: 600; letter-spacing: -.04em;
   .account-actions { gap: 8px; }
   .account-identity strong { max-width: 130px; overflow-wrap: anywhere; text-align: right; }
 }
+
+.account-error { max-width: 230px; color: #ff9f9f; font-size: 10px; line-height: 1.4; }
+@media (max-width: 760px) {
+  .account-error { display: none; }
+}

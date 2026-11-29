@@ -130,7 +130,7 @@ Frontend CI must build the authenticated application. Browser/manual verificatio
 | P5-02 | Registration and authentication API | Register/login/logout/me endpoints, JWT cookie, password verification and security tests | NOT STARTED |
 | P5-03 | Order ownership and authorization | Authenticated order creation; customer-only list/detail; admin global access; isolation tests | NOT STARTED |
 | P5-04 | Frontend authentication | Register/login, session restoration, sign-out and authenticated API requests | IN PROGRESS |
-| P5-05 | Role-aware workspaces | Customer workspace and admin operations view; role-based navigation and UI behavior | NOT STARTED |
+| P5-05 | Role-aware workspaces | Customer workspace and admin operations view; role-based navigation and UI behavior | IN PROGRESS |
 | P5-06 | End-to-end verification and release | Security/integration tests, backend and frontend CI, two-customer/admin browser verification, docs and merged PR | NOT STARTED |
 
 A checkpoint is complete only after its listed evidence is observed. Do not ask for local rebuilds/tests until the relevant GitHub Actions checks pass.

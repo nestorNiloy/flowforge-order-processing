@@ -661,6 +661,14 @@ The owner approved a customer-registration/login experience integrated into the 
 - POST order requests validate Origin. Inventory reservation, order transaction and outbox event remain atomic; event schema and worker behavior are unchanged.
 - CI run [#46295199622](https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46295199622) passed 55 backend tests and Alembic migration validation.
 
+**P5-04 — Frontend authentication**
+- Added sign-in and customer-registration screens.
+- Restores the session through `/api/v1/auth/me` before rendering protected order data.
+- Every frontend API request includes browser credentials so the HttpOnly cookie is sent; no JWT is stored in browser storage.
+- Added sign-out and explicit expired-session handling. Order mutations are not automatically retried after a 401.
+- Removed the browser-supplied customer reference from order creation; the API now generates it.
+- Frontend CI build and backend CI both passed on commit `01aedc416271f73326e37ecabce977f9ec85af75` (frontend run [#46295595134](https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46295595134), backend run [#46295595119](https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46295595119)).
+
 ### Key security and compatibility decisions
 
 - Public registration always creates CUSTOMER; no public role-promotion endpoint exists.
@@ -678,8 +686,8 @@ The owner approved a customer-registration/login experience integrated into the 
 | P5-01 | User persistence and migration | COMPLETE |
 | P5-02 | Registration and authentication API | COMPLETE — 50 backend tests passed |
 | P5-03 | Order ownership and authorization | COMPLETE — 55 backend tests passed |
-| P5-04 | Frontend authentication | IN PROGRESS |
-| P5-05 | Role-aware workspaces and local recruiter demo accounts | NOT STARTED |
+| P5-04 | Frontend authentication | COMPLETE — frontend build and backend CI passed |
+| P5-05 | Role-aware workspaces and local recruiter demo accounts | IN PROGRESS |
 | P5-06 | End-to-end verification and release | NOT STARTED |
 
 Checkpoint evidence and security requirements are specified in `docs/phase-5-authentication-design.md`. A checkpoint is complete only after its acceptance evidence has been verified.

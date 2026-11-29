@@ -158,8 +158,9 @@ function App() {
           { signal: controller.signal },
         );
         if (response.status === 401) {
+          setAuthError("Your session expired. Sign in again.");
           setCurrentUser(null);
-          throw new Error("Your session expired. Sign in again.");
+          return;
         }
         if (!response.ok) throw new Error(`The order history request failed (HTTP ${response.status}).`);
         const page = await response.json() as OrderPage;
@@ -192,8 +193,9 @@ function App() {
           signal: controller.signal,
         });
         if (response.status === 401) {
+          setAuthError("Your session expired. Sign in again.");
           setCurrentUser(null);
-          throw new Error("Your session expired. Sign in again.");
+          return;
         }
         if (response.status === 404) throw new Error("This order no longer exists.");
         if (!response.ok) throw new Error(`The order detail request failed (HTTP ${response.status}).`);
@@ -247,8 +249,9 @@ function App() {
         body: JSON.stringify({ items }),
       });
       if (response.status === 401) {
+        setAuthError("Your session expired. The order was not retried; sign in again.");
         setCurrentUser(null);
-        throw new Error("Your session expired. The order was not retried; sign in again.");
+        return;
       }
       if (!response.ok) {
         const body = await response.json().catch(() => null) as { detail?: unknown } | null;
@@ -417,6 +420,7 @@ function App() {
           <div className="account-actions">
             <div className="account-identity"><strong>{currentUser.email}</strong><span>{currentUser.role}</span></div>
             <button className="signout-button" type="button" onClick={signOut}>Sign out</button>
+            {authError && <span className="account-error" role="alert">{authError}</span>}
           </div>
         </header>
 
