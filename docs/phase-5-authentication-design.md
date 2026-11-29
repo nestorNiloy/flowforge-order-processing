@@ -1,6 +1,6 @@
 # Phase 5 — Authentication, Customer Ownership and Role-Based Access
 
-**Status:** Design agreed; implementation not started  
+**Status:** Design proposal; implementation not started  
 **Branch:** `feature/phase-5-authentication`  
 **Baseline:** `main` at `a63c2da0159e488a0247797471a7a611887943f6`  
 **Purpose:** Add secure customer accounts and a role-aware frontend without changing FlowForge's event-delivery architecture.
