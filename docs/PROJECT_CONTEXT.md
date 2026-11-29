@@ -71,7 +71,7 @@ A direct database-write-plus-message-publish approach is unsafe because PostgreS
 | Local orchestration | Docker Compose |
 | Automated tests | pytest, FastAPI TestClient, PostgreSQL and RabbitMQ integration services |
 | CI | GitHub Actions |
-| Frontend | React + TypeScript + Vite (`frontend/`); product catalogue view integrated with API |
+| Frontend | React + TypeScript + Vite (`frontend/`); dashboard, product catalogue, paginated orders, order detail and order creation |
 
 The backend currently uses Python 3.12 in GitHub Actions. The README's local prerequisites specify Python 3.12+ and Docker Desktop with Docker Compose.
 
@@ -197,7 +197,6 @@ Use Alembic for schema changes. Do not edit an already-applied migration to chan
 ## 5. Completed implementation history
 
 ### Phase 1 — Foundation: COMPLETE
-
 The initial foundation established:
 
 - FastAPI application and health/system routes.
@@ -315,7 +314,8 @@ The repository tree at the start of Phase 4 contains the following key paths:
 ├── .env.example
 ├── .github/
 │   └── workflows/
-│       └── backend-ci.yml
+│       ├── backend-ci.yml
+│       └── frontend-ci.yml
 ├── README.md
 ├── backend/
 │   ├── Dockerfile
@@ -365,7 +365,7 @@ The repository tree at the start of Phase 4 contains the following key paths:
     └── PROJECT_CONTEXT.md
 ```
 
-**Frontend implementation result (Phase 4):** The repository now contains a React + TypeScript + Vite application under `frontend/`, with a separate Frontend CI workflow. The initial dashboard shell is in place and the Products view consumes the read-only product API. Order history, order details and order creation are still planned.
+**Frontend implementation result (Phase 4):** The repository contains a React + TypeScript + Vite application under `frontend/`, with a separate Frontend CI workflow. The dashboard, read-only product catalogue, paginated order history, order details and order-creation workflow are implemented and have passed browser-to-database-to-worker runtime verification.
 
 ### Important backend files to inspect before frontend integration
 
@@ -398,7 +398,6 @@ The currently registered order router uses the prefix `/api/v1/orders`.
 | GET | `/health` | Check application/database health |
 
 FastAPI interactive API documentation is available at `http://localhost:8000/docs` while the local stack is running.
-
 ### Gaps for a usable frontend
 
 The current backend does not expose a product-list endpoint or an order-list endpoint. The current order GET route requires a known order ID. Therefore, a dashboard cannot yet browse the catalogue or display a history of orders.
@@ -448,7 +447,7 @@ The owner approved the initial Phase 4 scope on 2026-11-29. Implement a single-u
 - Keep dependencies and state management modest. Do not rewrite the backend or alter the outbox, publisher, RabbitMQ, worker, inbox, retry, or DLQ architecture.
 - Handle validation, stock conflicts, missing products, server errors, and network failures with clear user-facing feedback.
 
-## 8. Phase 4 — Frontend and API integration (IN PROGRESS)
+## 8. Phase 4 — Frontend and API integration (COMPLETE)
 
 ### Goal
 
@@ -508,9 +507,9 @@ These IDs are permanent references. Update the status and evidence in this docum
 | **P4-03** | Read-only product catalogue | Product-list endpoint tested; UI displays product catalogue and stock correctly | COMPLETE |
 | **P4-04** | Order history and detail API | Paginated order-list endpoint and detail/processing contract tested; existing order GET remains compatible | COMPLETE |
 | **P4-05** | Dashboard and order views | UI displays order history, details, totals, timestamps and distinct order/processing states | COMPLETE |
-| **P4-06** | Order creation workflow | UI submits valid orders through the real API and handles 404/409/422 responses | IN PROGRESS |
-| **P4-07** | End-to-end frontend integration | Browser workflow creates an order and shows the persisted order and downstream processing result | NOT STARTED |
-| **P4-08** | Frontend/backend CI and documentation | CI builds frontend and runs relevant tests; README and this file explain setup, architecture and demo | NOT STARTED |
+| **P4-06** | Order creation workflow | UI submits valid orders through the real API and handles 404/409/422 responses; implementation and successful browser submission verified | COMPLETE |
+| **P4-07** | End-to-end frontend integration | Browser workflow creates an order and shows the persisted order and downstream processing result; PostgreSQL confirms stock reservation, published outbox event and worker result | COMPLETE |
+| **P4-08** | Frontend/backend CI and documentation | CI builds frontend and runs relevant tests; README and this file explain setup, architecture and demo | IN PROGRESS |
 | **P4-09** | Phase 4 release checkpoint | GitHub Actions passes on the final PR commit; PR merged to main; local main synchronized and clean | NOT STARTED |
 
 **Checkpoint rule:** A checkpoint is complete only when its listed evidence has been observed. Writing code or opening a PR alone does not complete a checkpoint. If a checkpoint is partially done, mark it `IN PROGRESS` and record what remains.
@@ -598,7 +597,6 @@ python -m pytest backend/tests -v
 The test suite creates and drops its tables in `flowforge_test`. **Never set `TEST_DATABASE_URL` to the development database or any database containing data that must be retained.**
 
 ### Start the stack
-
 ```powershell
 docker compose up -d
 docker compose ps
@@ -674,20 +672,33 @@ Verified PowerShell output:
 
 ### Current checkpoint
 
-**P4-07 — End-to-end frontend integration**
-
-- Status: `NOT STARTED`.
-- Next: synchronize the latest Phase 4 branch locally, start the existing Docker services without deleting volumes, and exercise the real browser-to-API workflows. Verify catalogue loading, order creation, order history/detail, asynchronous processing status, and meaningful error paths.
-
-**P4-06 — Order creation workflow**
+**P4-08 — Frontend/backend CI and documentation**
 
 - Status: `IN PROGRESS`.
+- Runtime verification for the dashboard, catalogue, order history, order detail and order creation is complete. The owner confirmed the browser workflows behaved as expected.
+- PostgreSQL evidence for order #5 (`FLOWFORGE-P4-07-E2E-20261129`): order status `CONFIRMED`, total `12.50`; product 1 inventory decreased from 4 to 3; outbox event `6344c398-55a0-4a6d-a5bb-b38fe099d87d` is `PUBLISHED`; `order_processing_results` contains the same event ID with `READY_FOR_FULFILLMENT`.
+- Migration check: current and head both `0005_create_worker_tables`; API health reported database connected; product catalogue and paginated order history endpoints returned expected data.
+- Local frontend started with Vite 6.4.6 at `http://localhost:5173/`. Since `frontend/package-lock.json` is not tracked, local dependencies were installed with `npm install --no-package-lock`; no lockfile was generated.
+- Next: finish README and handover documentation, verify CI on the resulting documentation commit, then open the Phase 4 PR and verify both workflows.
+
+**Completed checkpoint: P4-07 — End-to-end frontend integration**
+
+- Status: `COMPLETE` (2026-11-29).
+- Owner confirmed the dashboard, Products, Orders and Create order browser workflows behaved as expected.
+- Created order #5 using customer reference `FLOWFORGE-P4-07-E2E-20261129`, product ID 1, quantity 1; persisted total `12.50` and status `CONFIRMED`.
+- Verified inventory reservation: product 1 available quantity decreased from 4 to 3.
+- Verified outbox event `6344c398-55a0-4a6d-a5bb-b38fe099d87d`, type `OrderCreated`, aggregate ID `5`, status `PUBLISHED`.
+- Verified `order_processing_results` persisted the same event ID with status `READY_FOR_FULFILLMENT`.
+- Migration current/head both `0005_create_worker_tables`; `/health` returned `status=ok`, `database=connected`; product and order list API checks succeeded.
+
+**Completed checkpoint: P4-06 — Order creation workflow**
+
+- Status: `COMPLETE` (2026-11-29).
 - Implementation is present in `frontend/src/App.tsx` and `frontend/src/styles.css`: customer reference, multiple product lines, live catalogue selection, out-of-stock disabling, quantity validation, duplicate-product prevention, submit to `POST /api/v1/orders`, and user-facing handling for 404/409/422.
 - Successful creation refreshes catalogue and order history, then opens the newly created order detail.
-- Latest branch commit: `bdfc9a484de2aceb213ff416dfb7dbef032e9e8b`.
+- Application commit: `bdfc9a484de2aceb213ff416dfb7dbef032e9e8b`.
 - Backend CI passed: https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46265835565.
 - Frontend CI passed: https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46265835524.
-- Remaining evidence: live browser/API verification during P4-07, including successful order persistence and downstream processing result. CI build success alone does not establish runtime integration.
 
 **Completed checkpoint: P4-05 — Dashboard and order views**
 
@@ -761,6 +772,6 @@ Whenever a checkpoint is completed:
 
 ### Handover summary for the next conversation
 
-FlowForge's backend Phase 1–3 is complete and merged into main. Do not restart or redesign it. Phase 4 checkpoints P4-00 through P4-05 are complete. The current branch is `feature/phase-4-foundation` at `bdfc9a484de2aceb213ff416dfb7dbef032e9e8b`. P4-06 order creation UI is implemented and both Backend CI (run `46265835565`) and Frontend CI (run `46265835524`) passed on this commit. Continue by completing the P4-06 runtime evidence through P4-07 browser/API integration. Authentication, payment processing, product editing/management and external fulfilment remain deferred to later phases.
+FlowForge's backend Phase 1–3 is complete and merged into main. Phase 4 implementation and local runtime verification are complete through P4-07. The current working branch is `feature/phase-4-foundation`; latest verified pre-documentation commit was `b4f0635`. Backend CI passed on that commit (run #98). Application commit `bdfc9a4` passed Frontend CI run #11 and Backend CI run #97. P4-08 documentation and CI checkpoint is in progress; next update this file and README, verify CI on the documentation commit, then create and verify the Phase 4 pull request. Authentication, payment processing, product editing/management and external fulfilment remain deferred to later phases.
 
 **Do not claim a checkpoint is complete without checking its evidence.**
