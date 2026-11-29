@@ -632,6 +632,10 @@ Do not automatically rebuild every service after a documentation-only change. Ch
 - **P5-01 status:** implementation committed; GitHub Actions backend test suite passed for commit `a55beb822fab5e7399b1c8b61d229b8d336c8b02` (run [#46293823594](https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46293823594)). CI migration execution is being added so the Alembic chain is also verified against PostgreSQL.
 
 
+- P5-02 added register/login/logout/me endpoints, Argon2id password hashing, short-lived JWT cookie sessions, generic login errors, current-user lookup, explicit credentialed CORS, and allowlisted Origin validation for authentication mutations.
+- Production configuration rejects wildcard CORS origins, requires a strong JWT secret and HTTPS origins, and does not permit disabling Secure cookies.
+- CI run [#46294605078](https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46294605078) passed all 47 backend tests and the Alembic migration step. Additional CORS/security-settings hardening tests are being added before the checkpoint is closed.
+
 ---
 
 ## 11. Phase 5 — Authentication and multi-user access (IN PROGRESS)

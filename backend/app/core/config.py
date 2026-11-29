@@ -38,10 +38,16 @@ class Settings(BaseSettings):
         return self.app_env.lower() not in {"development", "dev", "test"}
 
     @model_validator(mode="after")
-    def production_requires_real_jwt_secret(self):
+    def validate_authentication_settings(self):
+        if "*" in self.allowed_origins:
+            raise ValueError("CORS_ALLOWED_ORIGINS must be an explicit allowlist; wildcard origins are not allowed.")
         if self.app_env.lower() in {"production", "prod"}:
             if len(self.jwt_secret_key) < 32 or self.jwt_secret_key.startswith("flowforge-development-only"):
                 raise ValueError("Production requires a strong JWT_SECRET_KEY of at least 32 characters.")
+            if any(not origin.startswith("https://") for origin in self.allowed_origins):
+                raise ValueError("Production CORS origins must use HTTPS.")
+            if self.auth_cookie_secure is False:
+                raise ValueError("AUTH_COOKIE_SECURE cannot be disabled in production.")
         return self
 
 

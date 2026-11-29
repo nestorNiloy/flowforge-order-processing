@@ -4,6 +4,9 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from pydantic import ValidationError
+
+from app.core.config import Settings
 from app.core.security import verify_password
 from app.db.session import Base, get_db
 from app.main import app
@@ -176,3 +179,37 @@ def test_logout_clears_auth_cookie(auth_client):
     assert response.status_code == 204
     assert "max-age=0" in response.headers["set-cookie"].lower()
     assert client.get("/api/v1/auth/me").status_code == 401
+
+
+def test_cors_preflight_allows_configured_origin_with_credentials(auth_client):
+    client, _ = auth_client
+
+    response = client.options(
+        "/api/v1/auth/login",
+        headers={
+            "Origin": ALLOWED_ORIGIN,
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == ALLOWED_ORIGIN
+    assert response.headers["access-control-allow-credentials"] == "true"
+
+
+def test_settings_reject_wildcard_cors_origins():
+    with pytest.raises(ValidationError):
+        Settings(cors_allowed_origins="*")
+
+
+def test_production_requires_strong_jwt_secret_and_https_origins():
+    with pytest.raises(ValidationError):
+        Settings(app_env="production")
+
+    settings = Settings(
+        app_env="production",
+        jwt_secret_key="a" * 64,
+        cors_allowed_origins="https://flowforge.example",
+    )
+    assert settings.secure_auth_cookie is True
