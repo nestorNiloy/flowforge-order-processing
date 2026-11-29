@@ -676,7 +676,7 @@ The owner approved a customer-registration/login experience integrated into the 
 - Added an explicit local demo seeding command for `recruiter@flowforge.local` (CUSTOMER) and `admin@flowforge.local` (ADMIN).
 - Shared local demo password: `FlowForge-Demo-Local-2026!`. The command refuses non-development environments, creates only missing accounts and never modifies existing roles or passwords.
 - README includes the local seed command and recruiter credentials. These credentials must never be used on a public deployment.
-- **P5-05 status:** implementation committed; CI verification pending.
+- **P5-05 status:** complete; GitHub Actions passed 59 backend tests and the frontend production build on commit `8b78290ba666a1564efd5bb3056bc9299cb86905` (backend run [#46295993855](https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46295993855), frontend run [#46295993846](https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46295993846)).
 
 ### Key security and compatibility decisions
 
@@ -696,7 +696,7 @@ The owner approved a customer-registration/login experience integrated into the 
 | P5-02 | Registration and authentication API | COMPLETE — 50 backend tests passed |
 | P5-03 | Order ownership and authorization | COMPLETE — 55 backend tests passed |
 | P5-04 | Frontend authentication | COMPLETE — frontend build and backend CI passed |
-| P5-05 | Role-aware workspaces and local recruiter demo accounts | IN PROGRESS |
-| P5-06 | End-to-end verification and release | NOT STARTED |
+| P5-05 | Role-aware workspaces and local recruiter demo accounts | COMPLETE — 59 backend tests and frontend build passed |
+| P5-06 | End-to-end verification and release | IN PROGRESS |
 
 Checkpoint evidence and security requirements are specified in `docs/phase-5-authentication-design.md`. A checkpoint is complete only after its acceptance evidence has been verified.
