@@ -12,14 +12,14 @@ FastAPI, PostgreSQL, SQLAlchemy, Alembic, Docker Compose and backend CI are in p
 
 The API supports order creation and retrieval. Order creation reserves inventory in the same database transaction, using a conditional SQL update to prevent overselling. Order items preserve product-name and unit-price snapshots. The PostgreSQL test suite verifies rollback and concurrent inventory reservation.
 
-**Phase 3 — Event-driven processing: in progress**
+**Phase 3 — Event-driven processing: complete**
 
 - **3.0 — Architecture and branch setup:** complete.
 - **3.1 — Transactional outbox:** complete. Each successful order and its versioned `OrderCreated` event commit atomically.
 - **3.2 — RabbitMQ and publisher:** implementation and local end-to-end publishing verification complete. The publisher leases pending outbox rows, sends persistent messages to a durable RabbitMQ exchange/queue, and marks rows published only after broker confirmation.
 - **3.3 — Idempotent worker:** implementation, local end-to-end processing, 22-test suite and GitHub Actions CI verified.
 - **3.4 — Retry and dead-letter handling:** implementation, 24-test suite, GitHub Actions CI and live RabbitMQ/PostgreSQL runtime verification complete. A controlled failing event completed three bounded retries and was confirmed in the durable dead-letter queue.
-- **3.5 — End-to-end verification:** in progress; verify the complete successful order path and recovery behavior across the API, outbox, publisher, RabbitMQ and worker.
+- **3.5 — End-to-end verification:** complete. Real API-created orders were traced through the outbox, publisher, RabbitMQ, worker inbox and downstream result. Replaying the same event produced no duplicate result; publisher recovery after broker outage and worker recovery after restart were both verified locally.
 
 See [docs/phase-3-architecture.md](docs/phase-3-architecture.md) for design and failure semantics.
 
@@ -44,7 +44,7 @@ Prerequisites: Docker Desktop with Docker Compose, Git and Python 3.12+.
 ~~~powershell
 git clone https://github.com/nestorNiloy/flowforge-order-processing.git
 cd flowforge-order-processing
-git switch feature/phase-3-retry-dlq
+git switch feature/phase-3-e2e-verification
 docker compose up --build -d
 ~~~
 
@@ -127,6 +127,65 @@ The test suite creates and drops its tables in `flowforge_test`; never point `TE
 - After the configured retry limit (default: 3 retries), the worker publishes the message and failure reason to the durable `flowforge.orders.dlq` queue, then acknowledges the original delivery.
 - If retry/DLQ publishing is not confirmed, the original delivery is negatively acknowledged with requeue enabled so it is not lost.
 - The default retry delay is 5 seconds. Configure `WORKER_MAX_RETRIES` and `WORKER_RETRY_DELAY_MS` on the worker service to change the policy.
+
+## Phase 3 end-to-end verification
+
+The following runtime checks were completed with Docker Compose, PostgreSQL and RabbitMQ:
+
+- **Successful order path:** an order created through `POST /api/v1/orders` produced a `PUBLISHED` outbox event, a processed-message inbox record and one `READY_FOR_FULFILLMENT` result with the same event ID.
+- **Consumer idempotency:** the exact same event was replayed to `flowforge.events`; the inbox and downstream result counts remained one each for that event ID.
+- **Publisher recovery:** RabbitMQ was stopped while the API and PostgreSQL remained available. A new order was accepted and its outbox event stayed `PENDING`; after RabbitMQ restarted, the publisher reconnected, published the event and the worker processed it.
+- **Worker restart recovery:** with only the worker stopped, a new order was published and waited in `flowforge.orders`. Starting the worker caused it to reconnect, consume the waiting message and persist the downstream result.
+- **Retry/DLQ:** a controlled invalid order reference was retried three times and retained in the durable dead-letter queue with its event ID and failure metadata.
+
+### Repeatable runtime checks
+
+Start the stack and inspect service health:
+
+~~~powershell
+docker compose up -d
+docker compose ps
+~~~
+
+Create a real order using an existing product ID (replace `2` if your local database uses a different product):
+
+~~~powershell
+$payload = @{
+    customer_reference = "FLOWFORGE-E2E-$([guid]::NewGuid().ToString())"
+    items = @(
+        @{
+            product_id = 2
+            quantity = 1
+        }
+    )
+} | ConvertTo-Json -Depth 5
+
+$order = Invoke-RestMethod -Method Post -Uri "http://localhost:8000/api/v1/orders" -ContentType "application/json" -Body $payload
+$order
+~~~
+
+Inspect the outbox event for the returned order ID:
+
+~~~powershell
+docker compose exec -T db psql -U flowforge -d flowforge -c "SELECT id, event_id, event_type, aggregate_id, status, attempts, published_at, last_error FROM outbox_events WHERE aggregate_id = '$($order.id)';"
+~~~
+
+Verify the worker inbox and downstream result:
+
+~~~powershell
+docker compose exec -T db psql -U flowforge -d flowforge -c "SELECT pm.event_id, pm.aggregate_id, r.order_id, r.customer_reference, r.total_amount, r.processing_status FROM processed_messages pm JOIN order_processing_results r ON r.event_id = pm.event_id WHERE r.order_id = $($order.id);"
+~~~
+
+For broker recovery, stop only RabbitMQ, create another order through the API, confirm its outbox row remains `PENDING`, then run `docker compose start rabbitmq`. Wait for publisher reconnection and confirm the outbox row becomes `PUBLISHED` and the matching processing result appears.
+
+For worker recovery, run `docker compose stop worker`, create another order, confirm its outbox row is `PUBLISHED` and that `flowforge.orders` has a ready message, then run `docker compose start worker`. Confirm the matching processing result appears.
+
+### Operational safety
+
+- These checks create real sample orders and reserve product inventory. Use a dedicated test product with sufficient stock.
+- Do not use `docker compose down -v`, delete database volumes, or purge queues as routine cleanup; those actions destroy persistent test data or messages.
+- The intentional failure-injection message in `flowforge.orders.dlq` is diagnostic evidence. Inspect it with a non-destructive get/requeue operation; do not purge it unless you deliberately decide to discard that evidence.
+- The test suite uses the separate `flowforge_test` database. Never point `TEST_DATABASE_URL` at a database containing data you need to keep.
 
 ## Engineering principles
 
