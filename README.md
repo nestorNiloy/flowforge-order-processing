@@ -1,6 +1,6 @@
 # FlowForge — Event-Driven Order Processing Platform
 
-FlowForge is a backend engineering project demonstrating reliable order processing, inventory consistency, and asynchronous event-driven workflows. It is built as a learning and portfolio system; it does not process real payments or ship real orders.
+FlowForge is an event-driven order-processing application demonstrating reliable order creation, inventory consistency, asynchronous event delivery, idempotent message consumption, bounded retries, and recovery from service outages. It includes a React + TypeScript operations dashboard backed by a FastAPI API. It is a learning and portfolio system: downstream fulfilment is simulated, and it does not process real payments, manage authenticated customer accounts, or ship real orders.
 
 ## Project status
 
@@ -23,6 +23,10 @@ The API supports order creation and retrieval. Order creation reserves inventory
 
 See [docs/phase-3-architecture.md](docs/phase-3-architecture.md) for design and failure semantics.
 
+**Phase 4 — Frontend and API integration: complete**
+
+The React + TypeScript + Vite dashboard now supports an operations overview, product catalogue, paginated order history, order details, and order creation through the real API. The browser-to-database-to-worker workflow was verified locally: order #5 (`FLOWFORGE-P4-07-E2E-20261129`) reserved one unit of product 1, produced a `PUBLISHED` `OrderCreated` outbox event, and reached `READY_FOR_FULFILLMENT` in the worker result table. See [docs/PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md) for checkpoint and CI evidence.
+
 ## Current architecture
 
 - **FastAPI** validates requests and exposes the order API.
@@ -44,9 +48,19 @@ Prerequisites: Docker Desktop with Docker Compose, Git and Python 3.12+.
 ~~~powershell
 git clone https://github.com/nestorNiloy/flowforge-order-processing.git
 cd flowforge-order-processing
-git switch feature/phase-3-e2e-verification
-docker compose up --build -d
+git switch feature/phase-4-foundation
+docker compose up -d --build
 ~~~
+
+In a second terminal, install and start the frontend:
+
+~~~powershell
+cd frontend
+npm install --no-package-lock
+npm run dev
+~~~
+
+Open http://localhost:5173/. The frontend uses the local API at http://localhost:8000. This repository currently does not track a frontend `package-lock.json`, so use `npm install --no-package-lock` rather than `npm ci` for local setup.
 
 The API is available at http://localhost:8000; interactive documentation is at http://localhost:8000/docs. RabbitMQ's management UI is at http://localhost:15672 (development login: `flowforge` / `flowforge_dev`).
 
@@ -62,6 +76,24 @@ alembic upgrade head
 ~~~
 
 Migration `0005_create_worker_tables` adds the `processed_messages` inbox and `order_processing_results` downstream result table. Phase 3.4 adds no database migration. The API, publisher and worker containers connect to PostgreSQL internally through `db:5432`; the host uses port `15432`.
+
+## Frontend
+
+The frontend is a separate Vite development server. Keep it running in its own terminal while Docker Compose runs the backend services.
+
+~~~powershell
+cd frontend
+npm install --no-package-lock
+npm run dev
+~~~
+
+Open http://localhost:5173/. To verify a production build:
+
+~~~powershell
+npm run build
+~~~
+
+The frontend CI workflow installs dependencies and runs this production build. It currently uses `npm install` because no npm lockfile is committed.
 
 ## API
 
@@ -84,11 +116,16 @@ A successful request returns 201 Created, an order ID, its confirmed status, tot
 - 409: a requested quantity is not available.
 - 422: request validation fails, including duplicate product IDs or non-positive quantities.
 
+### Browse products and order history
+
+- `GET /api/v1/products` returns the product catalogue and current available inventory.
+- `GET /api/v1/orders?limit=20&offset=0` returns paginated order history, newest first, with total count and pagination metadata.
+
 ### Retrieve an order
 
 GET /api/v1/orders/{order_id}
 
-Returns the order and its stored item snapshots, or 404 when it does not exist.
+Returns the order and its stored item snapshots, plus asynchronous processing information when available, or 404 when it does not exist.
 
 ## Run tests
 

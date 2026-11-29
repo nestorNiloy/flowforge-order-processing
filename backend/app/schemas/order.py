@@ -47,3 +47,22 @@ class OrderRead(BaseModel):
     total_amount: Decimal
     created_at: datetime
     items: list[OrderItemRead]
+    processing_status: str | None = None
+    processed_at: datetime | None = None
+
+
+class OrderListItemRead(BaseModel):
+    id: int
+    customer_reference: str
+    status: str
+    total_amount: Decimal
+    created_at: datetime
+    processing_status: str | None = None
+    processed_at: datetime | None = None
+
+
+class OrderPageRead(BaseModel):
+    items: list[OrderListItemRead]
+    total: int
+    limit: int
+    offset: int
