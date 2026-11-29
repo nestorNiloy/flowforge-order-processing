@@ -39,7 +39,7 @@ def auth_headers(origin=ALLOWED_ORIGIN):
     return {"Origin": origin}
 
 
-def register(client, *, email="customer@example.test", password=PASSWORD, headers=None):
+def register(client, *, email="customer@example.com", password=PASSWORD, headers=None):
     return client.post(
         "/api/v1/auth/register",
         json={"email": email, "password": password},
@@ -54,7 +54,7 @@ def test_register_creates_customer_hashes_password_and_sets_http_only_cookie(aut
 
     assert response.status_code == 201
     body = response.json()
-    assert body["email"] == "customer@example.test"
+    assert body["email"] == "customer@example.com"
     assert body["role"] == "CUSTOMER"
     assert "password" not in body
     assert "password_hash" not in body
@@ -66,7 +66,7 @@ def test_register_creates_customer_hashes_password_and_sets_http_only_cookie(aut
     assert "path=/" in cookie
 
     with session_factory() as session:
-        user = session.scalar(select(User).where(User.email == "customer@example.test"))
+        user = session.scalar(select(User).where(User.email == "customer@example.com"))
         assert user is not None
         assert user.password_hash != PASSWORD
         assert verify_password(PASSWORD, user.password_hash)
@@ -76,7 +76,7 @@ def test_registration_rejects_duplicate_email(auth_client):
     client, _ = auth_client
     assert register(client).status_code == 201
 
-    response = register(client, email="CUSTOMER@example.test")
+    response = register(client, email="CUSTOMER@example.com")
 
     assert response.status_code == 409
 
@@ -86,7 +86,7 @@ def test_public_registration_cannot_assign_admin_role(auth_client):
 
     response = client.post(
         "/api/v1/auth/register",
-        json={"email": "admin@example.test", "password": PASSWORD, "role": "ADMIN"},
+        json={"email": "admin@example.com", "password": PASSWORD, "role": "ADMIN"},
         headers=auth_headers(),
     )
 
@@ -108,12 +108,12 @@ def test_login_sets_cookie_and_me_restores_current_user(auth_client):
     client.cookies.clear()
     response = client.post(
         "/api/v1/auth/login",
-        json={"email": "CUSTOMER@example.test", "password": PASSWORD},
+        json={"email": "CUSTOMER@example.com", "password": PASSWORD},
         headers=auth_headers(),
     )
 
     assert response.status_code == 200
-    assert response.json()["email"] == "customer@example.test"
+    assert response.json()["email"] == "customer@example.com"
     assert "httponly" in response.headers["set-cookie"].lower()
 
     me = client.get("/api/v1/auth/me")
@@ -127,12 +127,12 @@ def test_login_uses_same_generic_error_for_unknown_email_and_wrong_password(auth
 
     unknown = client.post(
         "/api/v1/auth/login",
-        json={"email": "missing@example.test", "password": PASSWORD},
+        json={"email": "missing@example.com", "password": PASSWORD},
         headers=auth_headers(),
     )
     wrong_password = client.post(
         "/api/v1/auth/login",
-        json={"email": "customer@example.test", "password": "incorrect password"},
+        json={"email": "customer@example.com", "password": "incorrect password"},
         headers=auth_headers(),
     )
 
@@ -145,13 +145,13 @@ def test_inactive_account_cannot_login(auth_client):
     register(client)
 
     with session_factory() as session:
-        user = session.scalar(select(User).where(User.email == "customer@example.test"))
+        user = session.scalar(select(User).where(User.email == "customer@example.com"))
         user.is_active = False
         session.commit()
 
     response = client.post(
         "/api/v1/auth/login",
-        json={"email": "customer@example.test", "password": PASSWORD},
+        json={"email": "customer@example.com", "password": PASSWORD},
         headers=auth_headers(),
     )
 
