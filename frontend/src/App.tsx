@@ -34,7 +34,7 @@ type OrderPage = {
   offset: number;
 };
 
-type View = "overview" | "orders" | "products";
+type View = "overview" | "orders" | "products" | "create";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
 const PAGE_SIZE = 10;
@@ -43,6 +43,7 @@ const navigation: { label: string; number: string; view: View }[] = [
   { label: "Overview", number: "01", view: "overview" },
   { label: "Orders", number: "02", view: "orders" },
   { label: "Products", number: "03", view: "products" },
+  { label: "Create order", number: "04", view: "create" },
 ];
 
 const euro = new Intl.NumberFormat("en-DE", { style: "currency", currency: "EUR" });
@@ -71,6 +72,7 @@ function App() {
   const [products, setProducts] = useState<Product[]>([]);
   const [productsLoading, setProductsLoading] = useState(false);
   const [productsError, setProductsError] = useState("");
+  const [productsRefreshKey, setProductsRefreshKey] = useState(0);
   const [orders, setOrders] = useState<OrderSummary[]>([]);
   const [ordersTotal, setOrdersTotal] = useState(0);
   const [ordersOffset, setOrdersOffset] = useState(0);
@@ -80,6 +82,13 @@ function App() {
   const [orderDetail, setOrderDetail] = useState<OrderDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState("");
+  const [detailRefreshKey, setDetailRefreshKey] = useState(0);
+  const [ordersRefreshKey, setOrdersRefreshKey] = useState(0);
+  const [customerReference, setCustomerReference] = useState("");
+  const [orderLines, setOrderLines] = useState([{ productId: "", quantity: "1" }]);
+  const [submittingOrder, setSubmittingOrder] = useState(false);
+  const [orderSubmitError, setOrderSubmitError] = useState("");
+  const [createdOrderNotice, setCreatedOrderNotice] = useState("");
 
   useEffect(() => {
     if (activeView !== "products") return;
@@ -100,7 +109,7 @@ function App() {
     }
     void loadProducts();
     return () => controller.abort();
-  }, [activeView]);
+  }, [activeView, productsRefreshKey]);
 
   useEffect(() => {
     if (activeView !== "orders" && activeView !== "overview") return;
@@ -127,7 +136,7 @@ function App() {
     }
     void loadOrders();
     return () => controller.abort();
-  }, [activeView, ordersOffset]);
+  }, [activeView, ordersOffset, ordersRefreshKey]);
 
   useEffect(() => {
     if (selectedOrderId === null) {
@@ -156,13 +165,13 @@ function App() {
     }
     void loadOrderDetail();
     return () => controller.abort();
-  }, [selectedOrderId]);
+  }, [selectedOrderId, detailRefreshKey]);
 
   const pageTitle = navigation.find((item) => item.view === activeView)?.label ?? "Overview";
   const processedOnPage = orders.filter((order) => order.processing_status !== null).length;
   const pendingOnPage = orders.length - processedOnPage;
 
-  function openOrders() {
+  function refreshOrders() {\n    setOrdersRefreshKey((value) => value + 1);\n  }\n\n  function updateOrderLine(index: number, field: "productId" | "quantity", value: string) {\n    setOrderLines((current) => current.map((line, lineIndex) =>\n      lineIndex === index ? { ...line, [field]: value } : line,\n    ));\n  }\n\n  async function submitOrder(event: React.FormEvent<HTMLFormElement>) {\n    event.preventDefault();\n    setOrderSubmitError("");\n    const reference = customerReference.trim();\n    const items = orderLines.map((line) => ({\n      product_id: Number(line.productId),\n      quantity: Number(line.quantity),\n    }));\n    if (!reference) {\n      setOrderSubmitError("Enter a customer reference.");\n      return;\n    }\n    if (items.some((item) => !Number.isInteger(item.product_id) || item.product_id <= 0 ||\n      !Number.isInteger(item.quantity) || item.quantity <= 0)) {\n      setOrderSubmitError("Choose a product and enter a quantity greater than zero for every line.");\n      return;\n    }\n    if (new Set(items.map((item) => item.product_id)).size !== items.length) {\n      setOrderSubmitError("Each product can appear only once. Adjust the quantity on its existing line.");\n      return;\n    }\n    setSubmittingOrder(true);\n    try {\n      const response = await fetch(`${API_BASE_URL}/api/v1/orders`, {\n        method: "POST",\n        headers: { "Content-Type": "application/json" },\n        body: JSON.stringify({ customer_reference: reference, items }),\n      });\n      if (!response.ok) {\n        const body = await response.json().catch(() => null) as { detail?: unknown } | null;\n        const detail = body?.detail;\n        if (response.status === 404 || response.status === 409) {\n          const issue = detail && typeof detail === "object" ? detail as { message?: string; product_id?: number } : {};\n          const product = products.find((entry) => entry.id === issue.product_id);\n          const productLabel = product ? `“${product.name}”` : `product #${issue.product_id ?? "unknown"}`;\n          throw new Error(response.status === 404\n            ? `${productLabel} could not be found. Refresh the catalogue and try again.`\n            : `Not enough available stock for ${productLabel}. Refresh the catalogue and adjust the quantity.`);\n        }\n        if (response.status === 422) {\n          const messages = Array.isArray(detail)\n            ? detail.map((entry) => typeof entry === "object" && entry !== null && "msg" in entry ? String(entry.msg) : "Invalid order data")\n            : [typeof detail === "string" ? detail : "Check the customer reference and order items."];\n          throw new Error(`The order is invalid: ${messages.join("; ")}`);\n        }\n        throw new Error(`Order creation failed (HTTP ${response.status}).`);\n      }\n      const created = await response.json() as { id: number };\n      setCustomerReference("");\n      setOrderLines([{ productId: "", quantity: "1" }]);\n      setProductsRefreshKey((value) => value + 1);\n      setOrdersOffset(0);\n      setOrdersRefreshKey((value) => value + 1);\n      setCreatedOrderNotice(`Order #${created.id} was created and inventory was reserved. Background processing may still be pending.`);\n      setSelectedOrderId(created.id);\n      setActiveView("orders");\n    } catch (error) {\n      setOrderSubmitError(error instanceof Error ? error.message : "Unable to create the order. Check your connection and try again.");\n    } finally {\n      setSubmittingOrder(false);\n    }\n  }\n\n  function openOrders() {
     setOrdersOffset(0);
     setSelectedOrderId(null);
     setActiveView("orders");
@@ -187,7 +196,7 @@ function App() {
               key={item.number}
               onClick={() => {
                 setSelectedOrderId(null);
-                if (item.view === "orders") setOrdersOffset(0);
+                if (item.view === "orders") { setOrdersOffset(0); setOrdersRefreshKey((value) => value + 1); }
                 setActiveView(item.view);
               }}
               type="button"
@@ -234,18 +243,18 @@ function App() {
               </table></div>
             </>}
           </section>
-        ) : activeView === "orders" ? (
+        ) : activeView === "create" ? (\n          <section className="create-order-view">\n            <div className="section-heading catalogue-heading">\n              <div><span className="eyebrow">ORDER MANAGEMENT / NEW ORDER</span><h2>Create an order</h2>\n                <p className="section-description">Choose catalogue products and quantities. Stock is reserved atomically when the API accepts the order.</p>\n              </div>\n            </div>\n            {productsLoading && <div className="catalogue-message">Loading available products…</div>}\n            {productsError && <div className="catalogue-message error-message" role="alert">{productsError}\n              <button className="refresh-button" type="button" onClick={() => setProductsRefreshKey((value) => value + 1)}>Reload catalogue</button>\n            </div>}\n            {!productsLoading && !productsError && products.length === 0 && (\n              <div className="catalogue-message">There are no products in the catalogue. Add inventory before creating an order.</div>\n            )}\n            {!productsLoading && !productsError && products.length > 0 && (\n              <form className="order-form" onSubmit={submitOrder}>\n                <label className="form-field"><span>CUSTOMER REFERENCE</span>\n                  <input value={customerReference} onChange={(event) => setCustomerReference(event.target.value)}\n                    maxLength={100} required placeholder="e.g. WEB-ORDER-1042" />\n                </label>\n                <div className="form-lines-heading"><h3>Order items</h3><span>{orderLines.length} {orderLines.length === 1 ? "line" : "lines"}</span></div>\n                {orderLines.map((line, index) => (\n                  <div className="order-form-line" key={index}>\n                    <label className="form-field product-select"><span>PRODUCT</span>\n                      <select value={line.productId} required onChange={(event) => updateOrderLine(index, "productId", event.target.value)}>\n                        <option value="">Select a product</option>\n                        {products.map((product) => (\n                          <option key={product.id} value={product.id} disabled={product.available_quantity <= 0 || orderLines.some((other, otherIndex) => otherIndex !== index && other.productId === String(product.id))}>\n                            {product.name} · {euro.format(Number(product.unit_price))} · {product.available_quantity} available\n                          </option>\n                        ))}\n                      </select>\n                    </label>\n                    <label className="form-field quantity-field"><span>QUANTITY</span>\n                      <input type="number" min="1" max="100000" step="1" required value={line.quantity}\n                        onChange={(event) => updateOrderLine(index, "quantity", event.target.value)} />\n                    </label>\n                    <button className="remove-line-button" type="button" disabled={orderLines.length === 1}\n                      onClick={() => setOrderLines((current) => current.filter((_, lineIndex) => lineIndex !== index))}>Remove</button>\n                  </div>\n                ))}\n                <button className="add-line-button" type="button" onClick={() => setOrderLines((current) => [...current, { productId: "", quantity: "1" }])}>+ Add another product</button>\n                {orderSubmitError && <div className="catalogue-message error-message" role="alert">{orderSubmitError}</div>}\n                <div className="order-form-footer">\n                  <p>Final stock availability is checked by the backend during the database transaction.</p>\n                  <button className="submit-order-button" type="submit" disabled={submittingOrder || products.length === 0}>\n                    {submittingOrder ? "Creating order…" : "Create order"}\n                  </button>\n                </div>\n              </form>\n            )}\n          </section>\n        ) : activeView === "orders" ? (
           <section className="orders-view">
             <div className="section-heading catalogue-heading">
               <div><span className="eyebrow">ORDER MANAGEMENT / HISTORY</span><h2>Order history</h2>
                 <p className="section-description">Orders are listed newest first. Processing status is recorded separately by the background worker.</p>
               </div>
-              <button className="refresh-button" type="button" onClick={() => setOrdersOffset(0)}>Latest orders</button>
+              <button className="refresh-button" type="button" onClick={refreshOrders}>Refresh orders</button>
             </div>
-            {ordersLoading && <div className="catalogue-message">Loading order history…</div>}
+            {createdOrderNotice && <div className="catalogue-message success-message" role="status">{createdOrderNotice}</div>}\n            {ordersLoading && <div className="catalogue-message">Loading order history…</div>}
             {ordersError && <div className="catalogue-message error-message" role="alert">
               <strong>Could not load orders</strong><span>{ordersError}</span>
-              <button className="refresh-button" type="button" onClick={() => setOrdersOffset(0)}>Try again</button>
+              <button className="refresh-button" type="button" onClick={refreshOrders}>Try again</button>
             </div>}
             {!ordersLoading && !ordersError && orders.length === 0 && (
               <div className="catalogue-message">No orders have been created yet.</div>
@@ -276,7 +285,7 @@ function App() {
             </>}
             {selectedOrderId !== null && <section className="order-detail" aria-live="polite">
               <div className="detail-heading"><div><span className="eyebrow">ORDER / DETAIL</span><h2>Order #{selectedOrderId}</h2></div>
-                <button className="refresh-button" type="button" onClick={() => setSelectedOrderId(null)}>Close detail</button>
+                <div className="detail-actions"><button className="refresh-button" type="button" onClick={() => setDetailRefreshKey((value) => value + 1)}>Refresh processing</button>\n                  <button className="refresh-button" type="button" onClick={() => setSelectedOrderId(null)}>Close detail</button></div>
               </div>
               {detailLoading && <div className="catalogue-message">Loading order details…</div>}
               {detailError && <div className="catalogue-message error-message" role="alert">{detailError}</div>}
@@ -322,7 +331,7 @@ function App() {
                   <article className="summary-card"><span className="module-index">03 / PENDING</span><strong>{pendingOnPage}</strong><span>Awaiting worker result in latest {orders.length}</span></article>
                 </section>
                 <section className="section-heading"><div><span className="eyebrow">LATEST ACTIVITY</span><h2>Recent orders</h2></div>
-                  <button className="text-action" type="button" onClick={openOrders}>View all orders →</button></section>
+                  <div><button className="text-action" type="button" onClick={refreshOrders}>Refresh activity</button>\n                <button className="text-action" type="button" onClick={openOrders}>View all orders →</button></div></section>
                 {orders.length === 0 ? <div className="catalogue-message">No orders yet. Create an order through the API to see it here.</div> :
                   <div className="order-table-wrap"><table className="order-table">
                     <thead><tr><th>ORDER</th><th>CUSTOMER REF.</th><th>ORDER STATUS</th><th>PROCESSING</th><th>TOTAL</th></tr></thead>
@@ -335,7 +344,7 @@ function App() {
                   </table></div>}
               </>}
             <section className="section-heading"><div><span className="eyebrow">INVENTORY</span><h2>Product availability</h2></div>
-              <button className="text-action" type="button" onClick={() => setActiveView("products")}>Open catalogue →</button></section>
+              <div><button className="text-action" type="button" onClick={() => setActiveView("products")}>Open catalogue →</button>\n                <button className="text-action" type="button" onClick={() => setActiveView("create")}>Create order →</button></div></section>
           </>
         )}
 
