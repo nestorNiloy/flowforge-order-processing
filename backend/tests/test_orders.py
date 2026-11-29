@@ -1,4 +1,5 @@
 import os
+from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
@@ -6,9 +7,10 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.core.auth import get_current_user
 from app.db.session import Base, get_db
 from app.main import app
-from app.models import Order, OrderItem, OutboxEvent, Product
+from app.models import Order, OrderItem, OutboxEvent, Product, User, UserRole
 
 
 TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL")
@@ -37,7 +39,20 @@ def db_session():
 
 
 @pytest.fixture()
-def client(db_session):
+def test_user(db_session):
+    user = User(
+        email="order-owner@example.com",
+        password_hash="not-used-in-order-tests",
+        role=UserRole.CUSTOMER.value,
+    )
+    db_session.add(user)
+    db_session.commit()
+    db_session.refresh(user)
+    return user
+
+
+@pytest.fixture()
+def client(db_session, test_user):
     def override_get_db():
         request_session = TestingSessionLocal()
         try:
@@ -46,7 +61,8 @@ def client(db_session):
             request_session.close()
 
     app.dependency_overrides[get_db] = override_get_db
-    with TestClient(app) as test_client:
+    app.dependency_overrides[get_current_user] = lambda: test_user
+    with TestClient(app, headers={"Origin": "http://localhost:5173"}) as test_client:
         yield test_client
     app.dependency_overrides.clear()
 
@@ -65,10 +81,7 @@ def add_product(db_session, *, sku="SKU-001", name="Mechanical Keyboard", price=
 
 
 def order_payload(product_id, quantity=2):
-    return {
-        "customer_reference": "demo-customer-001",
-        "items": [{"product_id": product_id, "quantity": quantity}],
-    }
+    return {"items": [{"product_id": product_id, "quantity": quantity}]}
 
 
 def test_create_order_reserves_stock_and_returns_price_snapshot(client, db_session):
@@ -138,7 +151,6 @@ def test_failed_multi_item_order_rolls_back_earlier_reservation(client, db_sessi
     first = add_product(db_session, sku="SKU-001", quantity=5)
     second = add_product(db_session, sku="SKU-002", name="Mouse", price="25.00", quantity=1)
     payload = {
-        "customer_reference": "demo-customer-001",
         "items": [
             {"product_id": first.id, "quantity": 3},
             {"product_id": second.id, "quantity": 2},
@@ -161,7 +173,6 @@ def test_duplicate_product_lines_are_rejected(client):
     response = client.post(
         "/api/v1/orders",
         json={
-            "customer_reference": "demo-customer-001",
             "items": [
                 {"product_id": 1, "quantity": 1},
                 {"product_id": 1, "quantity": 2},
@@ -189,7 +200,7 @@ def test_concurrent_orders_cannot_oversell_inventory(client, db_session):
     payload = order_payload(product.id, quantity=4)
 
     def submit():
-        with TestClient(app) as concurrent_client:
+        with TestClient(app, headers={"Origin": "http://localhost:5173"}) as concurrent_client:
             return concurrent_client.post("/api/v1/orders", json=payload).status_code
 
     with ThreadPoolExecutor(max_workers=2) as executor:
@@ -281,7 +292,7 @@ def test_list_orders_returns_paginated_newest_first_with_processing_status(clien
         OrderProcessingResult(
             event_id=event_id,
             order_id=first["id"],
-            customer_reference="demo-customer-001",
+            customer_reference=first["customer_reference"],
             total_amount="79.90",
             processing_status="READY_FOR_FULFILLMENT",
             processed_at=processed_at,
@@ -319,3 +330,105 @@ def test_list_orders_rejects_invalid_pagination(client, query):
     response = client.get(f"/api/v1/orders{query}")
 
     assert response.status_code == 422
+
+
+def add_test_user(db_session, email, role=UserRole.CUSTOMER.value):
+    user = User(email=email, password_hash="not-used-in-order-tests", role=role)
+    db_session.add(user)
+    db_session.commit()
+    db_session.refresh(user)
+    return user
+
+
+def test_order_creation_uses_authenticated_owner_and_generated_reference(client, db_session, test_user):
+    product = add_product(db_session)
+
+    forged = client.post(
+        "/api/v1/orders",
+        json={"customer_reference": "SOMEONE-ELSE", "items": [{"product_id": product.id, "quantity": 1}]},
+    )
+    assert forged.status_code == 422
+
+    response = client.post("/api/v1/orders", json=order_payload(product.id, quantity=1))
+
+    assert response.status_code == 201
+    body = response.json()
+    assert body["customer_reference"].startswith("FF-")
+    order = db_session.get(Order, body["id"])
+    assert order.user_id == test_user.id
+
+
+def test_customer_order_history_is_scoped_to_authenticated_customer(client, db_session, test_user):
+    product = add_product(db_session)
+    own_order = client.post("/api/v1/orders", json=order_payload(product.id, quantity=1)).json()
+
+    other_user = add_test_user(db_session, "another-customer@example.com")
+    app.dependency_overrides[get_current_user] = lambda: other_user
+    other_order = client.post("/api/v1/orders", json=order_payload(product.id, quantity=1)).json()
+
+    app.dependency_overrides[get_current_user] = lambda: test_user
+    response = client.get("/api/v1/orders")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["total"] == 1
+    assert [item["id"] for item in body["items"]] == [own_order["id"]]
+    assert other_order["id"] != own_order["id"]
+
+
+def test_customer_cannot_retrieve_another_customers_order(client, db_session, test_user):
+    product = add_product(db_session)
+    other_user = add_test_user(db_session, "private-customer@example.com")
+
+    app.dependency_overrides[get_current_user] = lambda: other_user
+    other_order = client.post("/api/v1/orders", json=order_payload(product.id, quantity=1)).json()
+
+    app.dependency_overrides[get_current_user] = lambda: test_user
+    response = client.get(f"/api/v1/orders/{other_order['id']}")
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Order not found"
+
+
+def test_admin_can_view_all_customers_and_legacy_unowned_orders(client, db_session):
+    product = add_product(db_session)
+    first_order = client.post("/api/v1/orders", json=order_payload(product.id, quantity=1)).json()
+
+    other_user = add_test_user(db_session, "second-customer@example.com")
+    app.dependency_overrides[get_current_user] = lambda: other_user
+    second_order = client.post("/api/v1/orders", json=order_payload(product.id, quantity=1)).json()
+
+    legacy_order = Order(
+        customer_reference="PHASE4-LEGACY-ORDER",
+        status="CONFIRMED",
+        total_amount=Decimal("5.00"),
+        user_id=None,
+    )
+    db_session.add(legacy_order)
+    db_session.commit()
+    db_session.refresh(legacy_order)
+
+    admin = add_test_user(db_session, "flowforge-admin@example.com", UserRole.ADMIN.value)
+    app.dependency_overrides[get_current_user] = lambda: admin
+
+    response = client.get("/api/v1/orders")
+    assert response.status_code == 200
+    assert response.json()["total"] == 3
+    visible_ids = {item["id"] for item in response.json()["items"]}
+    assert visible_ids == {first_order["id"], second_order["id"], legacy_order.id}
+
+    legacy_detail = client.get(f"/api/v1/orders/{legacy_order.id}")
+    assert legacy_detail.status_code == 200
+    assert legacy_detail.json()["customer_reference"] == "PHASE4-LEGACY-ORDER"
+
+
+def test_order_endpoints_reject_unauthenticated_requests(client, test_user):
+    app.dependency_overrides.pop(get_current_user)
+
+    history = client.get("/api/v1/orders")
+    creation = client.post("/api/v1/orders", json={"items": [{"product_id": 1, "quantity": 1}]})
+
+    assert history.status_code == 401
+    assert creation.status_code == 401
+
+    app.dependency_overrides[get_current_user] = lambda: test_user
