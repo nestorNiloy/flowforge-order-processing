@@ -493,7 +493,7 @@ These IDs are permanent references. Update the status and evidence in this docum
 |---|---|---|---|
 | **P4-00** | Baseline inspection and project handover | Current `main`, backend structure, endpoints, CI and this context document inspected/recorded; Phase 4 branch synchronized locally and clean | COMPLETE |
 | **P4-01** | API and UI requirements agreed | User journeys, fields, pagination, status semantics and error handling documented and approved | COMPLETE |
-| **P4-02** | Frontend architecture and scaffold | React/TypeScript/Vite (or explicitly agreed alternative) scaffolded; dev/build scripts work; frontend structure documented | NOT STARTED |
+| **P4-02** | Frontend architecture and scaffold | React/TypeScript/Vite scaffolded; dev/build scripts work in Frontend CI; frontend structure documented | COMPLETE |
 | **P4-03** | Read-only product catalogue | Product-list endpoint tested; UI displays product catalogue and stock correctly | NOT STARTED |
 | **P4-04** | Order history and detail API | Paginated order-list endpoint and detail/processing contract tested; existing order GET remains compatible | NOT STARTED |
 | **P4-05** | Dashboard and order views | UI displays order history, details, totals, timestamps and distinct order/processing states | NOT STARTED |
@@ -661,10 +661,27 @@ Verified PowerShell output:
 
 ### Current checkpoint
 
-**P4-01 — API and UI requirements agreed**
+**P4-03 — Read-only product catalogue**
 
 - Status: `NOT STARTED`.
-- Next: agree the initial user journeys, product/order fields, pagination behavior, order versus asynchronous processing status semantics, and API error presentation before implementing application changes.
+- Next: add and test a read-only `GET /api/v1/products` endpoint, then connect the product catalogue view to real API data.
+
+**Completed checkpoint: P4-01 — API and UI requirements agreed**
+
+- Status: `COMPLETE` (2026-11-29).
+- Owner approved the single-user dashboard scope and explicitly deferred authentication, payment processing, product editing/management, and external fulfilment integrations to later phases.
+- Recorded user journeys, product/order fields, paginated order-history contract, separate order and asynchronous processing status semantics, error handling, and local CORS constraints in the Phase 4 agreed-scope section.
+- Documentation commit: `5e293dc9b1c53c21087f1b5c5368aa314fef365e`; Backend CI passed: https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46262269409.
+
+**Completed checkpoint: P4-02 — Frontend architecture and scaffold**
+
+- Status: `COMPLETE` (2026-11-29).
+- Added a separate React + TypeScript + Vite application under `frontend/` with development, production-build, and preview scripts.
+- Added a responsive dashboard shell; it intentionally displays no fabricated operational data and is not yet connected to the API.
+- Added Frontend CI to install dependencies and run the TypeScript/Vite production build.
+- Scaffold commit: `73e0d79a13e52617bcd7bbd42a9438a306aec958`.
+- Frontend CI passed: https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46262393983.
+- Existing backend CI also passed on the same commit: https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46262393909.
 
 **Completed checkpoint: P4-00 — Baseline inspection and project handover**
 
@@ -702,6 +719,6 @@ Whenever a checkpoint is completed:
 
 ### Handover summary for the next conversation
 
-FlowForge's backend is complete and merged into main. Do not restart or redesign Phase 1–3. P4-00 (baseline inspection and project handover) is complete. The current working branch is `feature/phase-4-foundation`, synchronized locally with a clean working tree. Continue with P4-01: agree the minimal product/order/processing API contract and UI requirements, then build a React + TypeScript + Vite frontend incrementally.
+FlowForge's backend Phase 1–3 is complete and merged into main. Do not restart or redesign it. Phase 4 checkpoints P4-00 through P4-02 are complete. The current branch is `feature/phase-4-foundation`; the remote head is `73e0d79a13e52617bcd7bbd42a9438a306aec958`. Continue with P4-03: implement and test the read-only product catalogue API and connect the frontend product view. Authentication, payments, product editing, and external fulfilment remain deferred to later phases.
 
 **Do not claim a checkpoint is complete without checking its evidence.**
