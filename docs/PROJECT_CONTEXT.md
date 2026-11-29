@@ -629,7 +629,7 @@ Do not automatically rebuild every service after a documentation-only change. Ch
 - Added focused database-model tests for defaults, unique email, normalized email, role constraints and admin-role persistence.
 - Recruiter demo-account requirement approved: explicit development-only seed command for a demo customer and admin, with a documented shared demo password. It must refuse non-development environments and must not overwrite existing credentials or elevate existing users. Implementation is deferred to the authentication/admin provisioning checkpoints.
 - No existing orders, inventory, outbox records, RabbitMQ queues or retained DLQ messages were modified.
-- **P5-01 status:** implementation committed; GitHub Actions verification pending.
+- **P5-01 status:** implementation committed; GitHub Actions backend test suite passed for commit `a55beb822fab5e7399b1c8b61d229b8d336c8b02` (run [#46293823594](https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46293823594)). CI migration execution is being added so the Alembic chain is also verified against PostgreSQL.
 
 
 ---
@@ -643,8 +643,9 @@ The owner approved a customer-registration/login experience integrated into the 
 - Latest verified `main` baseline: `a63c2da0159e488a0247797471a7a611887943f6` (`docs: record successful post-merge CI`).
 - Phase 5 branch: `feature/phase-5-authentication`.
 - Phase 5 design: [docs/phase-5-authentication-design.md](phase-5-authentication-design.md).
-- Current implementation status: design only; no application code or database migration has been changed.
-- Current checkpoint: **P5-00 — Baseline inspection and security design**.
+- Current implementation status: user model and additive migration are committed; authentication endpoints and frontend integration have not started.
+- Completed checkpoints: **P5-00 — Baseline inspection and security design**; **P5-01 — User persistence and migration** (backend tests passed; migration validation is being added to CI).
+- Next checkpoint: **P5-02 — Registration and authentication API**.
 
 ### Key design decisions
 
@@ -662,8 +663,8 @@ The owner approved a customer-registration/login experience integrated into the 
 
 | ID | Checkpoint | Status |
 |---|---|---|
-| P5-00 | Baseline inspection and security design | IN PROGRESS |
-| P5-01 | User persistence and migration | NOT STARTED |
+| P5-00 | Baseline inspection and security design | COMPLETE |
+| P5-01 | User persistence and migration | COMPLETE — migration CI validation being added |
 | P5-02 | Registration and authentication API | NOT STARTED |
 | P5-03 | Order ownership and authorization | NOT STARTED |
 | P5-04 | Frontend authentication | NOT STARTED |

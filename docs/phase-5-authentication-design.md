@@ -1,6 +1,6 @@
 # Phase 5 — Authentication, Customer Ownership and Role-Based Access
 
-**Status:** Design proposal; implementation not started  
+**Status:** Approved architecture; implementation in progress  
 **Branch:** `feature/phase-5-authentication`  
 **Baseline:** `main` at `a63c2da0159e488a0247797471a7a611887943f6`  
 **Purpose:** Add secure customer accounts and a role-aware frontend without changing FlowForge's event-delivery architecture.
@@ -125,8 +125,8 @@ Frontend CI must build the authenticated application. Browser/manual verificatio
 
 | ID | Checkpoint | Completion evidence | Initial status |
 |---|---|---|---|
-| P5-00 | Baseline inspection and security design | Current main, API, database, frontend and CI inspected; this design and checkpoint plan committed | IN PROGRESS |
-| P5-01 | User persistence and migration | User model, role constraints, password-hash dependency and additive migration; existing orders preserved | NOT STARTED |
+| P5-00 | Baseline inspection and security design | Current main, API, database, frontend and CI inspected; this design and checkpoint plan committed | COMPLETE |
+| P5-01 | User persistence and migration | User model, role constraints, password-hash dependency and additive migration; existing orders preserved; model tests and migration CI pass | COMPLETE |
 | P5-02 | Registration and authentication API | Register/login/logout/me endpoints, JWT cookie, password verification and security tests | NOT STARTED |
 | P5-03 | Order ownership and authorization | Authenticated order creation; customer-only list/detail; admin global access; isolation tests | NOT STARTED |
 | P5-04 | Frontend authentication | Register/login, session restoration, sign-out and authenticated API requests | NOT STARTED |
