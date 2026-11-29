@@ -10,3 +10,7 @@ venv/
 .idea/
 .vscode/
 .DS_Store
+
+# JavaScript frontend dependencies and Vite cache
+node_modules/
+.vite/
