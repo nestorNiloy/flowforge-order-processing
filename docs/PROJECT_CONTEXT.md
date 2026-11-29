@@ -463,7 +463,7 @@ These IDs are permanent references. Update the status and evidence in this docum
 
 | ID | Checkpoint | Completion evidence | Initial status |
 |---|---|---|---|
-| **P4-00** | Baseline inspection and project handover | Current `main`, backend structure, endpoints, CI and this context document inspected/recorded | IN PROGRESS |
+| **P4-00** | Baseline inspection and project handover | Current `main`, backend structure, endpoints, CI and this context document inspected/recorded; Phase 4 branch synchronized locally and clean | COMPLETE |
 | **P4-01** | API and UI requirements agreed | User journeys, fields, pagination, status semantics and error handling documented | NOT STARTED |
 | **P4-02** | Frontend architecture and scaffold | React/TypeScript/Vite (or explicitly agreed alternative) scaffolded; dev/build scripts work; frontend structure documented | NOT STARTED |
 | **P4-03** | Read-only product catalogue | Product-list endpoint tested; UI displays product catalogue and stock correctly | NOT STARTED |
@@ -612,23 +612,16 @@ Do not automatically rebuild every service after a documentation-only change. Ch
 - The latest known `main` commit is `adc5fffa82b47437a4b85aee0c535d0f9aafe041`.
 - The latest known GitHub Actions run on that merge commit passed.
 - The owner locally switched to `main`, pulled with fast-forward-only and observed a clean, synchronized working tree.
+- The owner fetched `origin`, switched to track `origin/feature/phase-4-foundation`, and observed `## feature/phase-4-foundation...origin/feature/phase-4-foundation` with no changes.
 - The repository contains a complete backend implementation but no frontend application.
 - The current order API supports create and retrieve-by-ID, but not product listing or order listing.
 - Phase 4 should start by confirming requirements and API contracts, then add the frontend incrementally.
 
 ### Phase 4 branch
 
-The branch `feature/phase-4-foundation` has been created from `main` for the initial Phase 4 foundation work and this document. Before local work, the owner should fetch and switch to track it.
+The branch `feature/phase-4-foundation` was created from `main` for the initial Phase 4 foundation work and this document. The owner has now fetched it, switched to track `origin/feature/phase-4-foundation`, and confirmed a clean working tree.
 
-Suggested PowerShell commands:
-
-```powershell
-git fetch origin
-git switch --track origin/feature/phase-4-foundation
-git status --short --branch
-```
-
-Expected clean status after synchronization:
+Verified PowerShell output:
 
 ```text
 ## feature/phase-4-foundation...origin/feature/phase-4-foundation
@@ -640,13 +633,20 @@ Expected clean status after synchronization:
 
 ### Current checkpoint
 
-**P4-00 — Baseline inspection and project handover**
+**P4-01 — API and UI requirements agreed**
 
-- Status: `IN PROGRESS` until this document is committed and the owner has synchronized the Phase 4 branch locally.
+- Status: `NOT STARTED`.
+- Next: agree the initial user journeys, product/order fields, pagination behavior, order versus asynchronous processing status semantics, and API error presentation before implementing application changes.
+
+**Completed checkpoint: P4-00 — Baseline inspection and project handover**
+
+- Status: `COMPLETE` (2026-11-29).
 - Inspected current `main` tree at commit `adc5fffa82b47437a4b85aee0c535d0f9aafe041`.
 - Confirmed current API routes, order schemas/service, database models/migrations, Docker Compose services, test files and backend CI workflow.
 - Confirmed there is no frontend directory or frontend package/build configuration.
 - Created `feature/phase-4-foundation` from `main`.
+- Verified branch head `cb1aed2b2f0e98c8fe81cd354fb6a9280718d155` and the successful CI run for that commit: https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46259932029.
+- Owner fetched the remote branch, switched to track it locally, and confirmed a clean working tree: `## feature/phase-4-foundation...origin/feature/phase-4-foundation`.
 
 ### Completed checkpoint history
 
@@ -674,6 +674,6 @@ Whenever a checkpoint is completed:
 
 ### Handover summary for the next conversation
 
-FlowForge's backend is complete and merged into main. Do not restart or redesign Phase 1–3. The next task is Phase 4: inspect and agree the minimal product/order/processing API contract and UI requirements, then build a React + TypeScript + Vite frontend incrementally. The current working branch is `feature/phase-4-foundation`. First finish P4-00 by committing this document, syncing the branch locally and verifying a clean working tree. Then proceed to P4-01.
+FlowForge's backend is complete and merged into main. Do not restart or redesign Phase 1–3. P4-00 (baseline inspection and project handover) is complete. The current working branch is `feature/phase-4-foundation`, synchronized locally with a clean working tree. Continue with P4-01: agree the minimal product/order/processing API contract and UI requirements, then build a React + TypeScript + Vite frontend incrementally.
 
 **Do not claim a checkpoint is complete without checking its evidence.**
