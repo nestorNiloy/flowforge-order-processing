@@ -507,8 +507,8 @@ These IDs are permanent references. Update the status and evidence in this docum
 | **P4-02** | Frontend architecture and scaffold | React/TypeScript/Vite scaffolded; dev/build scripts work in Frontend CI; frontend structure documented | COMPLETE |
 | **P4-03** | Read-only product catalogue | Product-list endpoint tested; UI displays product catalogue and stock correctly | COMPLETE |
 | **P4-04** | Order history and detail API | Paginated order-list endpoint and detail/processing contract tested; existing order GET remains compatible | COMPLETE |
-| **P4-05** | Dashboard and order views | UI displays order history, details, totals, timestamps and distinct order/processing states | NOT STARTED |
-| **P4-06** | Order creation workflow | UI submits valid orders through the real API and handles 404/409/422 responses | NOT STARTED |
+| **P4-05** | Dashboard and order views | UI displays order history, details, totals, timestamps and distinct order/processing states | COMPLETE |
+| **P4-06** | Order creation workflow | UI submits valid orders through the real API and handles 404/409/422 responses | IN PROGRESS |
 | **P4-07** | End-to-end frontend integration | Browser workflow creates an order and shows the persisted order and downstream processing result | NOT STARTED |
 | **P4-08** | Frontend/backend CI and documentation | CI builds frontend and runs relevant tests; README and this file explain setup, architecture and demo | NOT STARTED |
 | **P4-09** | Phase 4 release checkpoint | GitHub Actions passes on the final PR commit; PR merged to main; local main synchronized and clean | NOT STARTED |
@@ -674,10 +674,27 @@ Verified PowerShell output:
 
 ### Current checkpoint
 
-**P4-05 — Dashboard and order views**
+**P4-07 — End-to-end frontend integration**
+
+- Status: `NOT STARTED`.
+- Next: synchronize the latest Phase 4 branch locally, start the existing Docker services without deleting volumes, and exercise the real browser-to-API workflows. Verify catalogue loading, order creation, order history/detail, asynchronous processing status, and meaningful error paths.
+
+**P4-06 — Order creation workflow**
 
 - Status: `IN PROGRESS`.
-- Next: connect the frontend Orders view to the paginated API; display order history, order and processing states separately, and a selected order's item snapshots and timestamps. Add pagination and honest loading/empty/error states.
+- Implementation is present in `frontend/src/App.tsx` and `frontend/src/styles.css`: customer reference, multiple product lines, live catalogue selection, out-of-stock disabling, quantity validation, duplicate-product prevention, submit to `POST /api/v1/orders`, and user-facing handling for 404/409/422.
+- Successful creation refreshes catalogue and order history, then opens the newly created order detail.
+- Latest branch commit: `bdfc9a484de2aceb213ff416dfb7dbef032e9e8b`.
+- Backend CI passed: https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46265835565.
+- Frontend CI passed: https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46265835524.
+- Remaining evidence: live browser/API verification during P4-07, including successful order persistence and downstream processing result. CI build success alone does not establish runtime integration.
+
+**Completed checkpoint: P4-05 — Dashboard and order views**
+
+- Status: `COMPLETE` (2026-11-29).
+- Added the dashboard metrics/recent activity view, paginated order history, distinct order and asynchronous processing states, and order detail with customer reference, timestamps, item snapshots, quantities, unit prices and total.
+- Added refresh behavior for order history and processing details, including refreshing both views together.
+- Frontend CI passed on commit `1b07149f8692408c965ef9648caf05cf8cbaf0cd`: https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46263737841.
 
 **Completed checkpoint: P4-01 — API and UI requirements agreed**
 
@@ -744,6 +761,6 @@ Whenever a checkpoint is completed:
 
 ### Handover summary for the next conversation
 
-FlowForge's backend Phase 1–3 is complete and merged into main. Do not restart or redesign it. Phase 4 checkpoints P4-00 through P4-04 are complete. The current branch is `feature/phase-4-foundation`; P4-04 implementation commit `1a0c81cd26a5b2d162b00efafa2dcd254712b3b8` passed Backend CI (run `46263418843`). Continue with P4-05: connect the frontend dashboard and order views to the live API. Authentication, payment processing, product editing/management and external fulfilment remain deferred to later phases.
+FlowForge's backend Phase 1–3 is complete and merged into main. Do not restart or redesign it. Phase 4 checkpoints P4-00 through P4-05 are complete. The current branch is `feature/phase-4-foundation` at `bdfc9a484de2aceb213ff416dfb7dbef032e9e8b`. P4-06 order creation UI is implemented and both Backend CI (run `46265835565`) and Frontend CI (run `46265835524`) passed on this commit. Continue by completing the P4-06 runtime evidence through P4-07 browser/API integration. Authentication, payment processing, product editing/management and external fulfilment remain deferred to later phases.
 
 **Do not claim a checkpoint is complete without checking its evidence.**
