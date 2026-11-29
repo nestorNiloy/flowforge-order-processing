@@ -286,7 +286,7 @@ function App() {
             </>}
             {selectedOrderId !== null && <section className="order-detail" aria-live="polite">
               <div className="detail-heading"><div><span className="eyebrow">ORDER / DETAIL</span><h2>Order #{selectedOrderId}</h2></div>
-                <div className="detail-actions"><button className="refresh-button" type="button" onClick={() => setDetailRefreshKey((value) => value + 1)}>Refresh processing</button>\n                  <button className="refresh-button" type="button" onClick={() => setSelectedOrderId(null)}>Close detail</button></div>
+                <div className="detail-actions"><button className="refresh-button" type="button" onClick={() => { setDetailRefreshKey((value) => value + 1); refreshOrders(); }}>Refresh processing</button>\n                  <button className="refresh-button" type="button" onClick={() => setSelectedOrderId(null)}>Close detail</button></div>
               </div>
               {detailLoading && <div className="catalogue-message">Loading order details…</div>}
               {detailError && <div className="catalogue-message error-message" role="alert">{detailError}</div>}
