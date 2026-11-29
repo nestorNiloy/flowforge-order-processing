@@ -127,10 +127,10 @@ Frontend CI must build the authenticated application. Browser/manual verificatio
 |---|---|---|---|
 | P5-00 | Baseline inspection and security design | Current main, API, database, frontend and CI inspected; this design and checkpoint plan committed | COMPLETE |
 | P5-01 | User persistence and migration | User model, role constraints, password-hash dependency and additive migration; existing orders preserved; model tests and migration CI pass | COMPLETE |
-| P5-02 | Registration and authentication API | Register/login/logout/me endpoints, JWT cookie, password verification and security tests | NOT STARTED |
-| P5-03 | Order ownership and authorization | Authenticated order creation; customer-only list/detail; admin global access; isolation tests | NOT STARTED |
+| P5-02 | Registration and authentication API | Register/login/logout/me endpoints, JWT cookie, password verification and security tests | COMPLETE — 50 backend tests passed |
+| P5-03 | Order ownership and authorization | Authenticated order creation; customer-only list/detail; admin global access; isolation tests | COMPLETE — 55 backend tests passed |
 | P5-04 | Frontend authentication | Register/login, session restoration, sign-out and authenticated API requests | IN PROGRESS |
-| P5-05 | Role-aware workspaces | Customer workspace and admin operations view; role-based navigation and UI behavior | IN PROGRESS |
+| P5-05 | Role-aware workspaces | Customer workspace and admin operations view; role-based navigation and UI behavior | IN PROGRESS — local demo seed added |
 | P5-06 | End-to-end verification and release | Security/integration tests, backend and frontend CI, two-customer/admin browser verification, docs and merged PR | NOT STARTED |
 
 A checkpoint is complete only after its listed evidence is observed. Do not ask for local rebuilds/tests until the relevant GitHub Actions checks pass.

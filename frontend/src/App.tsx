@@ -45,11 +45,18 @@ function apiFetch(path: string, init: RequestInit = {}) {
   return fetch(`${API_BASE_URL}${path}`, { ...init, credentials: "include" });
 }
 
-const navigation: { label: string; number: string; view: View }[] = [
+const adminNavigation: { label: string; number: string; view: View }[] = [
   { label: "Overview", number: "01", view: "overview" },
   { label: "Orders", number: "02", view: "orders" },
   { label: "Products", number: "03", view: "products" },
   { label: "Create order", number: "04", view: "create" },
+];
+
+const customerNavigation: { label: string; number: string; view: View }[] = [
+  { label: "Overview", number: "01", view: "overview" },
+  { label: "My orders", number: "02", view: "orders" },
+  { label: "Browse products", number: "03", view: "products" },
+  { label: "New order", number: "04", view: "create" },
 ];
 
 const euro = new Intl.NumberFormat("en-DE", { style: "currency", currency: "EUR" });
@@ -101,6 +108,7 @@ function App() {
   const [submittingOrder, setSubmittingOrder] = useState(false);
   const [orderSubmitError, setOrderSubmitError] = useState("");
   const [createdOrderNotice, setCreatedOrderNotice] = useState("");
+  const navigation = currentUser?.role === "ADMIN" ? adminNavigation : customerNavigation;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -416,7 +424,7 @@ function App() {
 
       <main className="main-content" id="workspace">
         <header className="topbar">
-          <div><span className="eyebrow">OPERATIONS / WORKSPACE</span><h1>{pageTitle}</h1></div>
+          <div><span className="eyebrow">{currentUser.role === "ADMIN" ? "OPERATIONS / WORKSPACE" : "CUSTOMER / WORKSPACE"}</span><h1>{pageTitle}</h1></div>
           <div className="account-actions">
             <div className="account-identity"><strong>{currentUser.email}</strong><span>{currentUser.role}</span></div>
             <button className="signout-button" type="button" onClick={signOut}>Sign out</button>
@@ -573,27 +581,29 @@ function App() {
         ) : (
           <>
             <section className="welcome-panel">
-              <div className="welcome-copy"><span className="eyebrow accent">EVENT-DRIVEN ORDER PROCESSING</span>
-                <h2>One clear view of your order operations.</h2>
-                <p>Monitor orders, inventory reservations, and asynchronous processing from one workspace.</p>
+              <div className="welcome-copy"><span className="eyebrow accent">{currentUser.role === "ADMIN" ? "EVENT-DRIVEN ORDER PROCESSING" : "YOUR CUSTOMER WORKSPACE"}</span>
+                <h2>{currentUser.role === "ADMIN" ? "One clear view of your order operations." : "Your orders, from placement to processing."}</h2>
+                <p>{currentUser.role === "ADMIN"
+                  ? "Monitor orders across customers, inventory reservations, and asynchronous processing."
+                  : "Browse the catalogue, place orders, and follow each order as background processing completes."}</p>
               </div>
               <div className="flow-graphic" aria-hidden="true"><span className="flow-node">ORDER</span><span className="flow-line" />
                 <span className="flow-node highlighted">EVENT</span><span className="flow-line" /><span className="flow-node">WORKER</span>
               </div>
             </section>
-            <section className="section-heading"><div><span className="eyebrow">YOUR WORKSPACE</span><h2>Operations at a glance</h2></div>
+            <section className="section-heading"><div><span className="eyebrow">YOUR WORKSPACE</span><h2>{currentUser.role === "ADMIN" ? "Operations at a glance" : "Your order activity"}</h2></div>
               <span className="coming-soon">LIVE API SUMMARY</span></section>
             {ordersError ? <div className="catalogue-message error-message" role="alert">{ordersError}</div> :
               ordersLoading ? <div className="catalogue-message">Loading recent order activity…</div> : <>
                 <section className="summary-grid">
-                  <article className="summary-card"><span className="module-index">01 / ORDERS</span><strong>{ordersTotal.toLocaleString("en-DE")}</strong><span>Total orders recorded</span></article>
+                  <article className="summary-card"><span className="module-index">01 / ORDERS</span><strong>{ordersTotal.toLocaleString("en-DE")}</strong><span>{currentUser.role === "ADMIN" ? "Total orders recorded" : "Orders you have placed"}</span></article>
                   <article className="summary-card"><span className="module-index">02 / PROCESSED</span><strong>{processedOnPage}</strong><span>Processed in latest {orders.length} orders</span></article>
                   <article className="summary-card"><span className="module-index">03 / PENDING</span><strong>{pendingOnPage}</strong><span>Awaiting worker result in latest {orders.length}</span></article>
                 </section>
-                <section className="section-heading"><div><span className="eyebrow">LATEST ACTIVITY</span><h2>Recent orders</h2></div>
+                <section className="section-heading"><div><span className="eyebrow">LATEST ACTIVITY</span><h2>{currentUser.role === "ADMIN" ? "Recent orders" : "Your recent orders"}</h2></div>
                   <div><button className="text-action" type="button" onClick={refreshOrders}>Refresh activity</button>
                 <button className="text-action" type="button" onClick={openOrders}>View all orders →</button></div></section>
-                {orders.length === 0 ? <div className="catalogue-message">No orders yet. Create an order through the API to see it here.</div> :
+                {orders.length === 0 ? <div className="catalogue-message">{currentUser.role === "ADMIN" ? "No orders yet. Create an order to see activity here." : "You have not placed an order yet. Browse products to get started."}</div> :
                   <div className="order-table-wrap"><table className="order-table">
                     <thead><tr><th>ORDER</th><th>CUSTOMER REF.</th><th>ORDER STATUS</th><th>PROCESSING</th><th>TOTAL</th></tr></thead>
                     <tbody>{orders.slice(0, 5).map((order) => <tr key={order.id}>
@@ -604,7 +614,7 @@ function App() {
                     </tr>)}</tbody>
                   </table></div>}
               </>}
-            <section className="section-heading"><div><span className="eyebrow">INVENTORY</span><h2>Product availability</h2></div>
+            <section className="section-heading"><div><span className="eyebrow">INVENTORY</span><h2>{currentUser.role === "ADMIN" ? "Product availability" : "Browse the catalogue"}</h2></div>
               <div><button className="text-action" type="button" onClick={() => setActiveView("products")}>Open catalogue →</button>
                 <button className="text-action" type="button" onClick={() => setActiveView("create")}>Create order →</button></div></section>
           </>

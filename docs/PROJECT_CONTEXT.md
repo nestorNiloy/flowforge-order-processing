@@ -669,6 +669,15 @@ The owner approved a customer-registration/login experience integrated into the 
 - Removed the browser-supplied customer reference from order creation; the API now generates it.
 - Frontend CI build and backend CI both passed on commit `01aedc416271f73326e37ecabce977f9ec85af75` (frontend run [#46295595134](https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46295595134), backend run [#46295595119](https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46295595119)).
 
+**P5-05 progress — role-aware workspaces and recruiter demo accounts**
+
+- The frontend now selects navigation labels by role: customers see Overview, My orders, Browse products and New order; administrators retain the operations navigation.
+- Overview copy and summaries distinguish a customer's own activity from administrator-wide operations.
+- Added an explicit local demo seeding command for `recruiter@flowforge.local` (CUSTOMER) and `admin@flowforge.local` (ADMIN).
+- Shared local demo password: `FlowForge-Demo-Local-2026!`. The command refuses non-development environments, creates only missing accounts and never modifies existing roles or passwords.
+- README includes the local seed command and recruiter credentials. These credentials must never be used on a public deployment.
+- **P5-05 status:** implementation committed; CI verification pending.
+
 ### Key security and compatibility decisions
 
 - Public registration always creates CUSTOMER; no public role-promotion endpoint exists.

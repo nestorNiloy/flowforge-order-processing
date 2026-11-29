@@ -1,6 +1,6 @@
 # FlowForge — Event-Driven Order Processing Platform
 
-FlowForge is an event-driven order-processing application demonstrating reliable order creation, inventory consistency, asynchronous event delivery, idempotent message consumption, bounded retries, and recovery from service outages. It includes a React + TypeScript operations dashboard backed by a FastAPI API. It is a learning and portfolio system: downstream fulfilment is simulated, and it does not process real payments, manage authenticated customer accounts, or ship real orders.
+FlowForge is an event-driven order-processing application demonstrating reliable order creation, inventory consistency, asynchronous event delivery, idempotent message consumption, bounded retries, and recovery from service outages. It includes a React + TypeScript operations dashboard backed by a FastAPI API. It is a learning and portfolio system: downstream fulfilment is simulated, and it does not process real payments or ship real orders. It includes customer authentication and role-based order access.
 
 ## Project status
 
@@ -26,6 +26,10 @@ See [docs/phase-3-architecture.md](docs/phase-3-architecture.md) for design and 
 **Phase 4 — Frontend and API integration: complete**
 
 The React + TypeScript + Vite dashboard now supports an operations overview, product catalogue, paginated order history, order details, and order creation through the real API. The browser-to-database-to-worker workflow was verified locally: order #5 (`FLOWFORGE-P4-07-E2E-20261129`) reserved one unit of product 1, produced a `PUBLISHED` `OrderCreated` outbox event, and reached `READY_FOR_FULFILLMENT` in the worker result table. See [docs/PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md) for checkpoint and CI evidence.
+
+**Phase 5 — Authentication and multi-user access: in progress**
+
+Customer registration and login use Argon2id password hashing and short-lived JWT sessions in HttpOnly cookies. Customers can access only their own orders; administrators retain the global operations view. See [the Phase 5 authentication design](docs/phase-5-authentication-design.md).
 
 ## Current architecture
 
@@ -64,6 +68,24 @@ Open http://localhost:5173/. The frontend uses the local API at http://localhost
 The API is available at http://localhost:8000; interactive documentation is at http://localhost:8000/docs. RabbitMQ's management UI is at http://localhost:15672 (development login: `flowforge` / `flowforge_dev`).
 
 Check API/database connectivity at http://localhost:8000/health.
+
+
+## Recruiter demo accounts (local development only)
+
+After starting the Docker Compose stack, seed two demo accounts explicitly:
+
+~~~powershell
+docker compose exec -T api python -m app.scripts.seed_demo_accounts
+~~~
+
+| Role | Email |
+|---|---|
+| Customer | `recruiter@flowforge.local` |
+| Admin | `admin@flowforge.local` |
+
+**Demo password for both accounts:** `FlowForge-Demo-Local-2026!`
+
+The seed command is not run automatically. It refuses to run unless `APP_ENV=development`, creates only missing accounts, and never resets an existing password or changes an existing role. These public demo credentials are intended only for a local portfolio instance; never use them in a hosted or production deployment.
 
 ## Database migrations
 
