@@ -50,7 +50,7 @@ def register(client, *, email="customer@example.com", password=PASSWORD, headers
 def test_register_creates_customer_hashes_password_and_sets_http_only_cookie(auth_client):
     client, session_factory = auth_client
 
-    response = register(client, email="Customer@Example.test")
+    response = register(client, email="Customer@Example.com")
 
     assert response.status_code == 201
     body = response.json()
