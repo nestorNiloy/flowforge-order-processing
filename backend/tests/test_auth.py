@@ -10,6 +10,8 @@ from app.core.config import Settings
 from app.core.security import verify_password
 from app.db.session import Base, get_db
 from app.main import app
+from app.schemas.auth import LoginRequest
+from app.scripts.seed_demo_accounts import DEMO_ACCOUNTS
 from app.models.user import User
 
 ALLOWED_ORIGIN = "http://localhost:5173"
@@ -48,6 +50,12 @@ def register(client, *, email="customer@example.com", password=PASSWORD, headers
         json={"email": email, "password": password},
         headers=headers or auth_headers(),
     )
+
+
+def test_demo_account_emails_are_accepted_by_login_schema():
+    for email, _role in DEMO_ACCOUNTS:
+        request = LoginRequest(email=email, password=PASSWORD)
+        assert request.email == email
 
 
 def test_register_creates_customer_hashes_password_and_sets_http_only_cookie(auth_client):
