@@ -673,8 +673,9 @@ The owner approved a customer-registration/login experience integrated into the 
 
 - The frontend now selects navigation labels by role: customers see Overview, My orders, Browse products and New order; administrators retain the operations navigation.
 - Overview copy and summaries distinguish a customer's own activity from administrator-wide operations.
-- Added an explicit local demo seeding command for `recruiter@flowforge.local` (CUSTOMER) and `admin@flowforge.local` (ADMIN).
+- Added an explicit local demo seeding command for `recruiter@example.com` (CUSTOMER) and `admin@example.com` (ADMIN).
 - Shared local demo password: `FlowForge-Demo-Local-2026!`. The command refuses non-development environments, creates only missing accounts and never modifies existing roles or passwords.
+- The original `.local` demo addresses were rejected by Pydantic `EmailStr` because `.local` is a special-use domain. The supported demo addresses are now `recruiter@example.com` and `admin@example.com`; existing `.local` database rows are left untouched by the idempotent seeder.
 - README includes the local seed command and recruiter credentials. These credentials must never be used on a public deployment.
 - **P5-05 status:** complete; GitHub Actions passed 59 backend tests and the frontend production build on commit `8b78290ba666a1564efd5bb3056bc9299cb86905` (backend run [#46295993855](https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46295993855), frontend run [#46295993846](https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46295993846)).
 
