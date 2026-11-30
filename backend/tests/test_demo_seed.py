@@ -5,7 +5,10 @@ from sqlalchemy.orm import Session
 from app.core.security import hash_password, verify_password
 from app.db.session import Base
 from app.models.user import User, UserRole
-from app.scripts.seed_demo_accounts import DEMO_PASSWORD, seed_demo_accounts
+from app.scripts.seed_demo_accounts import DEMO_ACCOUNTS, DEMO_PASSWORD, seed_demo_accounts
+
+CUSTOMER_DEMO_EMAIL = DEMO_ACCOUNTS[0][0]
+ADMIN_DEMO_EMAIL = DEMO_ACCOUNTS[1][0]
 
 
 @pytest.fixture()
