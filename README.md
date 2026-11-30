@@ -80,8 +80,8 @@ docker compose exec -T api python -m app.scripts.seed_demo_accounts
 
 | Role | Email |
 |---|---|
-| Customer | `recruiter@flowforge.local` |
-| Admin | `admin@flowforge.local` |
+| Customer | `recruiter@example.com` |
+| Admin | `admin@example.com` |
 
 **Demo password for both accounts:** `FlowForge-Demo-Local-2026!`
 
