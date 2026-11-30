@@ -24,8 +24,8 @@ def test_seed_creates_customer_and_admin_demo_accounts(seed_session):
     created, skipped = seed_demo_accounts(seed_session, app_env="development")
 
     assert (created, skipped) == (2, 0)
-    customer = seed_session.scalar(select(User).where(User.email == "recruiter@example.com"))
-    admin = seed_session.scalar(select(User).where(User.email == "admin@example.com"))
+    customer = seed_session.scalar(select(User).where(User.email == CUSTOMER_DEMO_EMAIL))
+    admin = seed_session.scalar(select(User).where(User.email == ADMIN_DEMO_EMAIL))
 
     assert customer.role == UserRole.CUSTOMER.value
     assert admin.role == UserRole.ADMIN.value
