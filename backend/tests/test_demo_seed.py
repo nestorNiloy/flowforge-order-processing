@@ -52,12 +52,12 @@ def test_seed_is_idempotent_and_does_not_change_existing_passwords(seed_session)
 
 def test_seed_never_promotes_or_demotes_existing_accounts(seed_session):
     existing_customer = User(
-        email="recruiter@example.com",
+        email=CUSTOMER_DEMO_EMAIL,
         password_hash=hash_password("existing customer password"),
         role=UserRole.ADMIN.value,
     )
     existing_admin = User(
-        email="admin@example.com",
+        email=ADMIN_DEMO_EMAIL,
         password_hash=hash_password("existing admin password"),
         role=UserRole.CUSTOMER.value,
     )
