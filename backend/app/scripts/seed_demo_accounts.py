@@ -17,8 +17,8 @@ from app.models.user import User, UserRole
 
 DEMO_PASSWORD = "FlowForge-Demo-Local-2026!"
 DEMO_ACCOUNTS = (
-    ("recruiter@flowforge.local", UserRole.CUSTOMER.value),
-    ("admin@flowforge.local", UserRole.ADMIN.value),
+    ("recruiter@example.com", UserRole.CUSTOMER.value),
+    ("admin@example.com", UserRole.ADMIN.value),
 )
 
 
