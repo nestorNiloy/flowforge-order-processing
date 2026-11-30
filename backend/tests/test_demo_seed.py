@@ -21,8 +21,8 @@ def test_seed_creates_customer_and_admin_demo_accounts(seed_session):
     created, skipped = seed_demo_accounts(seed_session, app_env="development")
 
     assert (created, skipped) == (2, 0)
-    customer = seed_session.scalar(select(User).where(User.email == "recruiter@flowforge.local"))
-    admin = seed_session.scalar(select(User).where(User.email == "admin@flowforge.local"))
+    customer = seed_session.scalar(select(User).where(User.email == "recruiter@example.com"))
+    admin = seed_session.scalar(select(User).where(User.email == "admin@example.com"))
 
     assert customer.role == UserRole.CUSTOMER.value
     assert admin.role == UserRole.ADMIN.value
@@ -49,12 +49,12 @@ def test_seed_is_idempotent_and_does_not_change_existing_passwords(seed_session)
 
 def test_seed_never_promotes_or_demotes_existing_accounts(seed_session):
     existing_customer = User(
-        email="recruiter@flowforge.local",
+        email="recruiter@example.com",
         password_hash=hash_password("existing customer password"),
         role=UserRole.ADMIN.value,
     )
     existing_admin = User(
-        email="admin@flowforge.local",
+        email="admin@example.com",
         password_hash=hash_password("existing admin password"),
         role=UserRole.CUSTOMER.value,
     )
