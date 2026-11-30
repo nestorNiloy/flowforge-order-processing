@@ -97,8 +97,8 @@ A customer requesting another customer's order must receive 404 (not 403) so the
 
 Provide an explicit local-only seed command for two demo identities:
 
-- Customer: `recruiter@flowforge.local`
-- Administrator: `admin@flowforge.local`
+- Customer: `recruiter@example.com`
+- Administrator: `admin@example.com`
 
 The seed command will use a documented demo password shared by these two local demo accounts. It must hash the password with Argon2id, be idempotent, and refuse to run unless `APP_ENV=development`. It must never reset an existing account's password or elevate an existing account's role. Public registration continues to create CUSTOMER accounts only. Demo credentials are for a locally running portfolio instance only; they must never be enabled automatically in a hosted or production environment.
 
