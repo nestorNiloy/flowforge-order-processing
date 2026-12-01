@@ -1,13 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
+from app.core.auth import get_current_user, require_allowed_origin
 from app.db.session import get_db
-from app.schemas.order import (
-    OrderCreate,
-    OrderListItemRead,
-    OrderPageRead,
-    OrderRead,
-)
+from app.models.user import User, UserRole
+from app.schemas.order import OrderCreate, OrderListItemRead, OrderPageRead, OrderRead
 from app.services.order_service import (
     InsufficientStockError,
     ProductNotFoundError,
@@ -20,10 +17,19 @@ from app.services.order_service import (
 router = APIRouter(prefix="/api/v1/orders", tags=["orders"])
 
 
-@router.post("", response_model=OrderRead, status_code=status.HTTP_201_CREATED)
-def submit_order(payload: OrderCreate, db: Session = Depends(get_db)) -> OrderRead:
+@router.post(
+    "",
+    response_model=OrderRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_allowed_origin)],
+)
+def submit_order(
+    payload: OrderCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> OrderRead:
     try:
-        order = create_order(db, payload)
+        order = create_order(db, payload, user_id=current_user.id)
     except ProductNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -41,9 +47,11 @@ def submit_order(payload: OrderCreate, db: Session = Depends(get_db)) -> OrderRe
 def read_orders(
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> OrderPageRead:
-    rows, total = list_orders(db, limit=limit, offset=offset)
+    owner_id = None if current_user.role == UserRole.ADMIN.value else current_user.id
+    rows, total = list_orders(db, limit=limit, offset=offset, user_id=owner_id)
     return OrderPageRead(
         items=[
             OrderListItemRead(
@@ -64,8 +72,13 @@ def read_orders(
 
 
 @router.get("/{order_id}", response_model=OrderRead)
-def read_order(order_id: int, db: Session = Depends(get_db)) -> OrderRead:
-    order = get_order(db, order_id)
+def read_order(
+    order_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> OrderRead:
+    owner_id = None if current_user.role == UserRole.ADMIN.value else current_user.id
+    order = get_order(db, order_id, user_id=owner_id)
     if order is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
 

@@ -36,15 +36,27 @@ type OrderPage = {
 };
 
 type View = "overview" | "orders" | "products" | "create";
+type AuthUser = { id: number; email: string; role: "CUSTOMER" | "ADMIN"; created_at: string };
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
 const PAGE_SIZE = 10;
 
-const navigation: { label: string; number: string; view: View }[] = [
+function apiFetch(path: string, init: RequestInit = {}) {
+  return fetch(`${API_BASE_URL}${path}`, { ...init, credentials: "include" });
+}
+
+const adminNavigation: { label: string; number: string; view: View }[] = [
   { label: "Overview", number: "01", view: "overview" },
   { label: "Orders", number: "02", view: "orders" },
   { label: "Products", number: "03", view: "products" },
   { label: "Create order", number: "04", view: "create" },
+];
+
+const customerNavigation: { label: string; number: string; view: View }[] = [
+  { label: "Overview", number: "01", view: "overview" },
+  { label: "My orders", number: "02", view: "orders" },
+  { label: "Browse products", number: "03", view: "products" },
+  { label: "New order", number: "04", view: "create" },
 ];
 
 const euro = new Intl.NumberFormat("en-DE", { style: "currency", currency: "EUR" });
@@ -85,20 +97,49 @@ function App() {
   const [detailError, setDetailError] = useState("");
   const [detailRefreshKey, setDetailRefreshKey] = useState(0);
   const [ordersRefreshKey, setOrdersRefreshKey] = useState(0);
-  const [customerReference, setCustomerReference] = useState("");
   const [orderLines, setOrderLines] = useState([{ productId: "", quantity: "1" }]);
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authError, setAuthError] = useState("");
+  const [authSubmitting, setAuthSubmitting] = useState(false);
   const [submittingOrder, setSubmittingOrder] = useState(false);
   const [orderSubmitError, setOrderSubmitError] = useState("");
   const [createdOrderNotice, setCreatedOrderNotice] = useState("");
+  const navigation = currentUser?.role === "ADMIN" ? adminNavigation : customerNavigation;
 
   useEffect(() => {
-    if (activeView !== "products" && activeView !== "create") return;
+    const controller = new AbortController();
+    async function restoreSession() {
+      try {
+        const response = await apiFetch("/api/v1/auth/me", { signal: controller.signal });
+        if (response.status === 401) {
+          setCurrentUser(null);
+          return;
+        }
+        if (!response.ok) throw new Error(`Session check failed (HTTP ${response.status}).`);
+        setCurrentUser(await response.json() as AuthUser);
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        setAuthError(error instanceof Error ? error.message : "Unable to connect to FlowForge.");
+      } finally {
+        if (!controller.signal.aborted) setAuthLoading(false);
+      }
+    }
+    void restoreSession();
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    if (!currentUser || (activeView !== "products" && activeView !== "create")) return;
     const controller = new AbortController();
     async function loadProducts() {
       setProductsLoading(true);
       setProductsError("");
       try {
-        const response = await fetch(`${API_BASE_URL}/api/v1/products`, { signal: controller.signal });
+        const response = await apiFetch("/api/v1/products", { signal: controller.signal });
         if (!response.ok) throw new Error(`The catalogue request failed (HTTP ${response.status}).`);
         setProducts(await response.json() as Product[]);
       } catch (error) {
@@ -110,20 +151,25 @@ function App() {
     }
     void loadProducts();
     return () => controller.abort();
-  }, [activeView, productsRefreshKey]);
+  }, [activeView, productsRefreshKey, currentUser]);
 
   useEffect(() => {
-    if (activeView !== "orders" && activeView !== "overview") return;
+    if (!currentUser || (activeView !== "orders" && activeView !== "overview")) return;
     const controller = new AbortController();
     async function loadOrders() {
       setOrdersLoading(true);
       setOrdersError("");
       try {
         const offset = activeView === "overview" ? 0 : ordersOffset;
-        const response = await fetch(
-          `${API_BASE_URL}/api/v1/orders?limit=${PAGE_SIZE}&offset=${offset}`,
+        const response = await apiFetch(
+          `/api/v1/orders?limit=${PAGE_SIZE}&offset=${offset}`,
           { signal: controller.signal },
         );
+        if (response.status === 401) {
+          setAuthError("Your session expired. Sign in again.");
+          setCurrentUser(null);
+          return;
+        }
         if (!response.ok) throw new Error(`The order history request failed (HTTP ${response.status}).`);
         const page = await response.json() as OrderPage;
         setOrders(page.items);
@@ -137,10 +183,10 @@ function App() {
     }
     void loadOrders();
     return () => controller.abort();
-  }, [activeView, ordersOffset, ordersRefreshKey]);
+  }, [activeView, ordersOffset, ordersRefreshKey, currentUser]);
 
   useEffect(() => {
-    if (selectedOrderId === null) {
+    if (!currentUser || selectedOrderId === null) {
       setOrderDetail(null);
       setDetailError("");
       return;
@@ -151,9 +197,14 @@ function App() {
       setDetailError("");
       setOrderDetail(null);
       try {
-        const response = await fetch(`${API_BASE_URL}/api/v1/orders/${selectedOrderId}`, {
+        const response = await apiFetch(`/api/v1/orders/${selectedOrderId}`, {
           signal: controller.signal,
         });
+        if (response.status === 401) {
+          setAuthError("Your session expired. Sign in again.");
+          setCurrentUser(null);
+          return;
+        }
         if (response.status === 404) throw new Error("This order no longer exists.");
         if (!response.ok) throw new Error(`The order detail request failed (HTTP ${response.status}).`);
         setOrderDetail(await response.json() as OrderDetail);
@@ -166,7 +217,7 @@ function App() {
     }
     void loadOrderDetail();
     return () => controller.abort();
-  }, [selectedOrderId, detailRefreshKey]);
+  }, [selectedOrderId, detailRefreshKey, currentUser]);
 
   const pageTitle = navigation.find((item) => item.view === activeView)?.label ?? "Overview";
   const processedOnPage = orders.filter((order) => order.processing_status !== null).length;
@@ -185,15 +236,10 @@ function App() {
   async function submitOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setOrderSubmitError("");
-    const reference = customerReference.trim();
     const items = orderLines.map((line) => ({
       product_id: Number(line.productId),
       quantity: Number(line.quantity),
     }));
-    if (!reference) {
-      setOrderSubmitError("Enter a customer reference.");
-      return;
-    }
     if (items.some((item) => !Number.isInteger(item.product_id) || item.product_id <= 0 ||
       !Number.isInteger(item.quantity) || item.quantity <= 0)) {
       setOrderSubmitError("Choose a product and enter a quantity greater than zero for every line.");
@@ -205,11 +251,16 @@ function App() {
     }
     setSubmittingOrder(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/api/v1/orders`, {
+      const response = await apiFetch("/api/v1/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ customer_reference: reference, items }),
+        body: JSON.stringify({ items }),
       });
+      if (response.status === 401) {
+        setAuthError("Your session expired. The order was not retried; sign in again.");
+        setCurrentUser(null);
+        return;
+      }
       if (!response.ok) {
         const body = await response.json().catch(() => null) as { detail?: unknown } | null;
         const detail = body?.detail;
@@ -224,13 +275,12 @@ function App() {
         if (response.status === 422) {
           const messages = Array.isArray(detail)
             ? detail.map((entry) => typeof entry === "object" && entry !== null && "msg" in entry ? String(entry.msg) : "Invalid order data")
-            : [typeof detail === "string" ? detail : "Check the customer reference and order items."];
+            : [typeof detail === "string" ? detail : "Check the order items."];
           throw new Error(`The order is invalid: ${messages.join("; ")}`);
         }
         throw new Error(`Order creation failed (HTTP ${response.status}).`);
       }
       const created = await response.json() as { id: number };
-      setCustomerReference("");
       setOrderLines([{ productId: "", quantity: "1" }]);
       setProductsRefreshKey((value) => value + 1);
       setOrdersOffset(0);
@@ -245,10 +295,100 @@ function App() {
     }
   }
 
+  async function submitAuth(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setAuthError("");
+    setAuthSubmitting(true);
+    try {
+      const endpoint = authMode === "register" ? "/api/v1/auth/register" : "/api/v1/auth/login";
+      const response = await apiFetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: authEmail, password: authPassword }),
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => null) as { detail?: unknown } | null;
+        const detail = body?.detail;
+        throw new Error(typeof detail === "string"
+          ? detail
+          : response.status === 409
+            ? "An account with this email already exists."
+            : response.status === 422
+              ? "Enter a valid email and a password of at least 12 characters."
+              : `Authentication failed (HTTP ${response.status}).`);
+      }
+      setCurrentUser(await response.json() as AuthUser);
+      setAuthPassword("");
+      setAuthError("");
+      setActiveView("overview");
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : "Unable to authenticate with FlowForge.");
+    } finally {
+      setAuthSubmitting(false);
+    }
+  }
+
+  async function signOut() {
+    setAuthError("");
+    try {
+      const response = await apiFetch("/api/v1/auth/logout", { method: "POST" });
+      if (!response.ok) throw new Error(`Sign out failed (HTTP ${response.status}).`);
+      setCurrentUser(null);
+      setActiveView("overview");
+      setOrders([]);
+      setOrdersTotal(0);
+      setSelectedOrderId(null);
+      setOrderDetail(null);
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : "Unable to sign out.");
+    }
+  }
+
   function openOrders() {
     setOrdersOffset(0);
     setSelectedOrderId(null);
     setActiveView("orders");
+  }
+
+  if (authLoading) {
+    return <main className="auth-shell"><section className="auth-panel">
+      <span className="brand-mark">F</span><p className="eyebrow">FLOWFORGE / SECURE WORKSPACE</p>
+      <h1>Restoring your session</h1><p className="auth-description">Checking your signed-in account…</p>
+    </section></main>;
+  }
+
+  if (!currentUser) {
+    return <main className="auth-shell">
+      <section className="auth-panel">
+        <div className="auth-brand"><span className="brand-mark">F</span><span><strong>FlowForge</strong><small>EVENT-DRIVEN ORDER PROCESSING</small></span></div>
+        <span className="eyebrow accent">CUSTOMER PORTAL</span>
+        <h1>{authMode === "login" ? "Welcome back." : "Create your account."}</h1>
+        <p className="auth-description">{authMode === "login"
+          ? "Sign in to manage your orders and track asynchronous processing."
+          : "Register to browse the catalogue and place orders with FlowForge."}</p>
+        <div className="auth-switch">
+          <button type="button" className={authMode === "login" ? "selected" : ""} onClick={() => { setAuthMode("login"); setAuthError(""); }}>Sign in</button>
+          <button type="button" className={authMode === "register" ? "selected" : ""} onClick={() => { setAuthMode("register"); setAuthError(""); }}>Create account</button>
+        </div>
+        <form className="auth-form" onSubmit={submitAuth}>
+          <label className="form-field"><span>EMAIL ADDRESS</span>
+            <input type="email" autoComplete="email" required maxLength={320} value={authEmail}
+              onChange={(event) => setAuthEmail(event.target.value)} placeholder="you@example.com" />
+          </label>
+          <label className="form-field"><span>PASSWORD</span>
+            <input type="password" autoComplete={authMode === "login" ? "current-password" : "new-password"}
+              required minLength={authMode === "register" ? 12 : 1} maxLength={128} value={authPassword}
+              onChange={(event) => setAuthPassword(event.target.value)}
+              placeholder={authMode === "register" ? "At least 12 characters" : "Your password"} />
+          </label>
+          {authError && <div className="catalogue-message error-message" role="alert">{authError}</div>}
+          <button className="auth-submit" type="submit" disabled={authSubmitting}>
+            {authSubmitting ? "Please wait…" : authMode === "login" ? "Sign in to FlowForge" : "Create customer account"}
+          </button>
+        </form>
+        <p className="auth-footnote">Passwords are securely hashed. Your session is held in an HttpOnly cookie.</p>
+      </section>
+    </main>;
   }
 
   return (
@@ -279,13 +419,17 @@ function App() {
             </button>
           ))}
         </nav>
-        <div className="sidebar-footer"><span className="status-dot" />Connected to API workspace</div>
+        <div className="sidebar-footer"><span className="status-dot" />Signed in as {currentUser.email}</div>
       </aside>
 
       <main className="main-content" id="workspace">
         <header className="topbar">
-          <div><span className="eyebrow">OPERATIONS / WORKSPACE</span><h1>{pageTitle}</h1></div>
-          <div className="environment"><span className="environment-dot" />DEVELOPMENT</div>
+          <div><span className="eyebrow">{currentUser.role === "ADMIN" ? "OPERATIONS / WORKSPACE" : "CUSTOMER / WORKSPACE"}</span><h1>{pageTitle}</h1></div>
+          <div className="account-actions">
+            <div className="account-identity"><strong>{currentUser.email}</strong><span>{currentUser.role}</span></div>
+            <button className="signout-button" type="button" onClick={signOut}>Sign out</button>
+            {authError && <span className="account-error" role="alert">{authError}</span>}
+          </div>
         </header>
 
         {activeView === "products" ? (
@@ -333,10 +477,6 @@ function App() {
             )}
             {!productsLoading && !productsError && products.length > 0 && (
               <form className="order-form" onSubmit={submitOrder}>
-                <label className="form-field"><span>CUSTOMER REFERENCE</span>
-                  <input value={customerReference} onChange={(event) => setCustomerReference(event.target.value)}
-                    maxLength={100} required placeholder="e.g. WEB-ORDER-1042" />
-                </label>
                 <div className="form-lines-heading"><h3>Order items</h3><span>{orderLines.length} {orderLines.length === 1 ? "line" : "lines"}</span></div>
                 {orderLines.map((line, index) => (
                   <div className="order-form-line" key={index}>
@@ -441,27 +581,29 @@ function App() {
         ) : (
           <>
             <section className="welcome-panel">
-              <div className="welcome-copy"><span className="eyebrow accent">EVENT-DRIVEN ORDER PROCESSING</span>
-                <h2>One clear view of your order operations.</h2>
-                <p>Monitor orders, inventory reservations, and asynchronous processing from one workspace.</p>
+              <div className="welcome-copy"><span className="eyebrow accent">{currentUser.role === "ADMIN" ? "EVENT-DRIVEN ORDER PROCESSING" : "YOUR CUSTOMER WORKSPACE"}</span>
+                <h2>{currentUser.role === "ADMIN" ? "One clear view of your order operations." : "Your orders, from placement to processing."}</h2>
+                <p>{currentUser.role === "ADMIN"
+                  ? "Monitor orders across customers, inventory reservations, and asynchronous processing."
+                  : "Browse the catalogue, place orders, and follow each order as background processing completes."}</p>
               </div>
               <div className="flow-graphic" aria-hidden="true"><span className="flow-node">ORDER</span><span className="flow-line" />
                 <span className="flow-node highlighted">EVENT</span><span className="flow-line" /><span className="flow-node">WORKER</span>
               </div>
             </section>
-            <section className="section-heading"><div><span className="eyebrow">YOUR WORKSPACE</span><h2>Operations at a glance</h2></div>
+            <section className="section-heading"><div><span className="eyebrow">YOUR WORKSPACE</span><h2>{currentUser.role === "ADMIN" ? "Operations at a glance" : "Your order activity"}</h2></div>
               <span className="coming-soon">LIVE API SUMMARY</span></section>
             {ordersError ? <div className="catalogue-message error-message" role="alert">{ordersError}</div> :
               ordersLoading ? <div className="catalogue-message">Loading recent order activity…</div> : <>
                 <section className="summary-grid">
-                  <article className="summary-card"><span className="module-index">01 / ORDERS</span><strong>{ordersTotal.toLocaleString("en-DE")}</strong><span>Total orders recorded</span></article>
+                  <article className="summary-card"><span className="module-index">01 / ORDERS</span><strong>{ordersTotal.toLocaleString("en-DE")}</strong><span>{currentUser.role === "ADMIN" ? "Total orders recorded" : "Orders you have placed"}</span></article>
                   <article className="summary-card"><span className="module-index">02 / PROCESSED</span><strong>{processedOnPage}</strong><span>Processed in latest {orders.length} orders</span></article>
                   <article className="summary-card"><span className="module-index">03 / PENDING</span><strong>{pendingOnPage}</strong><span>Awaiting worker result in latest {orders.length}</span></article>
                 </section>
-                <section className="section-heading"><div><span className="eyebrow">LATEST ACTIVITY</span><h2>Recent orders</h2></div>
+                <section className="section-heading"><div><span className="eyebrow">LATEST ACTIVITY</span><h2>{currentUser.role === "ADMIN" ? "Recent orders" : "Your recent orders"}</h2></div>
                   <div><button className="text-action" type="button" onClick={refreshOrders}>Refresh activity</button>
                 <button className="text-action" type="button" onClick={openOrders}>View all orders →</button></div></section>
-                {orders.length === 0 ? <div className="catalogue-message">No orders yet. Create an order through the API to see it here.</div> :
+                {orders.length === 0 ? <div className="catalogue-message">{currentUser.role === "ADMIN" ? "No orders yet. Create an order to see activity here." : "You have not placed an order yet. Browse products to get started."}</div> :
                   <div className="order-table-wrap"><table className="order-table">
                     <thead><tr><th>ORDER</th><th>CUSTOMER REF.</th><th>ORDER STATUS</th><th>PROCESSING</th><th>TOTAL</th></tr></thead>
                     <tbody>{orders.slice(0, 5).map((order) => <tr key={order.id}>
@@ -472,13 +614,13 @@ function App() {
                     </tr>)}</tbody>
                   </table></div>}
               </>}
-            <section className="section-heading"><div><span className="eyebrow">INVENTORY</span><h2>Product availability</h2></div>
+            <section className="section-heading"><div><span className="eyebrow">INVENTORY</span><h2>{currentUser.role === "ADMIN" ? "Product availability" : "Browse the catalogue"}</h2></div>
               <div><button className="text-action" type="button" onClick={() => setActiveView("products")}>Open catalogue →</button>
                 <button className="text-action" type="button" onClick={() => setActiveView("create")}>Create order →</button></div></section>
           </>
         )}
 
-        <footer className="page-footer"><span>FLOWFORGE · EVENT-DRIVEN ORDER PROCESSING</span><span>PHASE 4 · FOUNDATION</span></footer>
+        <footer className="page-footer"><span>FLOWFORGE · EVENT-DRIVEN ORDER PROCESSING</span><span>PHASE 5 · AUTHENTICATED</span></footer>
       </main>
     </div>
   );

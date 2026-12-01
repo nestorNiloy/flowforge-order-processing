@@ -5,22 +5,22 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import get_settings
 from app.db.session import engine
+from app.routers.auth import router as auth_router
 from app.routers.orders import router as orders_router
 from app.routers.products import router as products_router
 
 settings = get_settings()
 app = FastAPI(title=settings.app_name, version="0.2.0")
 
-# Allow only the local Vite development origins. Production origins must be
-# configured explicitly when a production frontend deployment is introduced.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
-    allow_credentials=False,
+    allow_origins=settings.allowed_origins,
+    allow_credentials=True,
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],
 )
 
+app.include_router(auth_router)
 app.include_router(orders_router)
 app.include_router(products_router)
 

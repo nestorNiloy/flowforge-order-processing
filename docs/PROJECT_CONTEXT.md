@@ -7,7 +7,7 @@
 > **Current default branch:** `main`  
 > **Phase 4 merge commit:** `5b2f06d2eb4d9c2cef582d9f21ae100d4c125856`  
 > **Phase 4 pull request:** [#4 — Complete Phase 4 frontend and API integration](https://github.com/nestorNiloy/flowforge-order-processing/pull/4) (merged 2026-11-29)  
-> **Current development state:** Phase 4 is released on `main`; the next phase is to be scoped before implementation.
+> **Current development state:** Phase 4 is released on `main`; Phase 5 authentication is in progress on `feature/phase-5-authentication`.
 
 ---
 
@@ -197,8 +197,7 @@ Use Alembic for schema changes. Do not edit an already-applied migration to chan
 
 ## 5. Completed implementation history
 
-### Phase 1 — Foundation: COMPLETE
-The initial foundation established:
+### Phase 1 — Foundation: COMPLETEThe initial foundation established:
 
 - FastAPI application and health/system routes.
 - PostgreSQL connection and SQLAlchemy session/base setup.
@@ -397,7 +396,6 @@ The currently registered order router uses the prefix `/api/v1/orders`.
 | GET | `/api/v1/orders/{order_id}` | Retrieve one order with item snapshots |
 | GET | `/` | Return application name and running status |
 | GET | `/health` | Check application/database health |
-
 FastAPI interactive API documentation is available at `http://localhost:8000/docs` while the local stack is running.
 ### Gaps for a usable frontend
 
@@ -619,157 +617,87 @@ Do not automatically rebuild every service after a documentation-only change. Ch
 - Pika's `BlockingConnection` deprecation warning is known and non-fatal in the verified environment. Treat a future Pika 2 migration as a separate maintenance task, not as a reason to destabilize the completed Phase 3 work.
 - The API currently simulates fulfilment readiness; it does not actually fulfil or ship an order.
 
----
 
-## 11. Git workflow and verification rules
 
-- `main` is the integration branch.
-- Implement each phase or meaningful increment on a dedicated feature branch created from the latest `main`.
-- Prefer focused commits and pull requests with a clear summary, implementation details and verification evidence.
-- Check GitHub Actions for the exact latest commit before asking the owner to rebuild/test locally.
-- If CI fails, inspect the failing job and logs before changing code.
-- After a PR is merged, have the owner synchronize local `main` with `git switch main` and `git pull --ff-only origin main`, then verify `git status --short --branch`.
-- Do not assume a PR was merged merely because it was created or closed; inspect the actual merged state and merge commit.
-- Do not overwrite or reset local work. Check `git status` before switching branches or pulling.
+## 11. Phase 5 — Authentication and multi-user access (IN PROGRESS)
 
-### Phase 3 merge evidence
+The owner approved a customer-registration/login experience integrated into the frontend on 2026-11-29. Phase 5 turns the Phase 4 operations dashboard into a multi-user application while preserving the existing transactional outbox and RabbitMQ processing architecture.
 
-- PR #3: https://github.com/nestorNiloy/flowforge-order-processing/pull/3
-- Merge commit: `adc5fffa82b47437a4b85aee0c535d0f9aafe041`
-- CI run: https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46258653045
-- CI conclusion: success.
+### Current baseline and branch
 
----
+- Latest verified `main` baseline: `a63c2da0159e488a0247797471a7a611887943f6`.
+- Development branch: `feature/phase-5-authentication`.
+- Design: [docs/phase-5-authentication-design.md](phase-5-authentication-design.md).
+- Current checkpoint: **P5-04 — Frontend authentication**.
+- Completed checkpoints: P5-00, P5-01, P5-02 and P5-03.
 
-## 12. Historical snapshot: repository at the beginning of Phase 4
+### Completed checkpoint evidence
 
-> This section records the baseline before Phase 4 work. It is intentionally retained as project history; do not treat its branch, commit, or frontend statements as current.
+**P5-00 — Baseline inspection and security design**
+- Current main, backend API, database, frontend and CI workflows inspected.
+- Architecture and six implementation checkpoints documented and approved.
 
-### Confirmed facts
+**P5-01 — User persistence and migration**
+- Added the SQLAlchemy `User` model with normalized unique email, Argon2id hash storage, CUSTOMER/ADMIN role constraint, active flag and creation timestamp.
+- Added nullable `orders.user_id`, foreign key and index so existing Phase 1–4 orders remain legacy/unowned.
+- Added additive Alembic migration `0006_users_and_order_ownership`; no applied migration was edited.
+- Backend CI runs `alembic upgrade head` against PostgreSQL before tests.
+- CI run [#46293964063](https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46293964063) passed migration validation and the backend suite.
 
-- Phase 1, Phase 2 and Phase 3 are complete.
-- Phase 3 is merged into `main`.
-- The latest known `main` commit is `adc5fffa82b47437a4b85aee0c535d0f9aafe041`.
-- The latest known GitHub Actions run on that merge commit passed.
-- The owner locally switched to `main`, pulled with fast-forward-only and observed a clean, synchronized working tree.
-- The owner fetched `origin`, switched to track `origin/feature/phase-4-foundation`, and observed `## feature/phase-4-foundation...origin/feature/phase-4-foundation` with no changes.
-- The repository contains a complete backend implementation but no frontend application.
-- The API supports create, retrieve-by-ID, paginated order history and optional downstream processing status; product listing is implemented at `GET /api/v1/products`.
-- The React + TypeScript + Vite frontend and separate Frontend CI workflow are present on `feature/phase-4-foundation`.
-- P4-03 product catalogue passed Backend CI and Frontend CI on commit `3c1808acb05670cb1b0b3bbf7aeed8c5fb57fb39`.
-- P4-04 order history/detail API passed Backend CI on commit `1a0c81cd26a5b2d162b00efafa2dcd254712b3b8`; run: https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46263418843.
+**P5-02 — Registration and authentication API**
+- Added register, login, logout and current-user endpoints under `/api/v1/auth`.
+- Passwords are hashed using Argon2id; API responses never expose hashes.
+- Signed JWT access tokens use a 30-minute expiry and an HttpOnly, SameSite=Lax cookie.
+- Current user and role are loaded from PostgreSQL; roles are not trusted from JWT claims.
+- Generic login failures and dummy-hash verification reduce account enumeration/timing leakage.
+- Credentialed CORS uses a configured explicit allowlist. Authentication mutations validate Origin.
+- Production requires a strong JWT secret, HTTPS CORS origins and Secure cookies; wildcard CORS is rejected.
+- CI run [#46294779135](https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46294779135) passed 50 backend tests and Alembic migration validation.
 
-### Phase 4 branch (historical)
+**P5-03 — Order ownership and authorization**
+- Order creation requires an authenticated user; the API assigns `user_id` and generates the order reference. Client-supplied `customer_reference` is rejected.
+- Customer order history and detail queries are scoped to the authenticated user. Requests for another customer's order return 404.
+- Admins can view all customer orders and legacy unowned Phase 1–4 orders.
+- POST order requests validate Origin. Inventory reservation, order transaction and outbox event remain atomic; event schema and worker behavior are unchanged.
+- CI run [#46295199622](https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46295199622) passed 55 backend tests and Alembic migration validation.
 
-The `feature/phase-4-foundation` branch carried the Phase 4 implementation and documentation before PR #4 was merged. Its work is now integrated into `main`.
+**P5-04 — Frontend authentication**
+- Added sign-in and customer-registration screens.
+- Restores the session through `/api/v1/auth/me` before rendering protected order data.
+- Every frontend API request includes browser credentials so the HttpOnly cookie is sent; no JWT is stored in browser storage.
+- Added sign-out and explicit expired-session handling. Order mutations are not automatically retried after a 401.
+- Removed the browser-supplied customer reference from order creation; the API now generates it.
+- Frontend CI build and backend CI both passed on commit `01aedc416271f73326e37ecabce977f9ec85af75` (frontend run [#46295595134](https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46295595134), backend run [#46295595119](https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46295595119)).
 
----
+**P5-05 progress — role-aware workspaces and recruiter demo accounts**
 
-## 13. Checkpoint log and continuation handoff
+- The frontend now selects navigation labels by role: customers see Overview, My orders, Browse products and New order; administrators retain the operations navigation.
+- Overview copy and summaries distinguish a customer's own activity from administrator-wide operations.
+- Added an explicit local demo seeding command for `recruiter@example.com` (CUSTOMER) and `admin@example.com` (ADMIN).
+- Shared local demo password: `FlowForge-Demo-Local-2026!`. The command refuses non-development environments, creates only missing accounts and never modifies existing roles or passwords.
+- The original `.local` demo addresses were rejected by Pydantic `EmailStr` because `.local` is a special-use domain. The supported demo addresses are now `recruiter@example.com` and `admin@example.com`; existing `.local` database rows are left untouched by the idempotent seeder.
+- README includes the local seed command and recruiter credentials. These credentials must never be used on a public deployment.
+- **P5-05 status:** complete; GitHub Actions passed 59 backend tests and the frontend production build on commit `8b78290ba666a1564efd5bb3056bc9299cb86905` (backend run [#46295993855](https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46295993855), frontend run [#46295993846](https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46295993846)).
 
-### Current checkpoint
+### Key security and compatibility decisions
 
-**Phase 4 — released; next step is Phase 5 scope planning.**
+- Public registration always creates CUSTOMER; no public role-promotion endpoint exists.
+- Admins are provisioned only through a deliberate local management command.
+- Existing orders are not bulk-assigned to new users.
+- Customers cannot see legacy unowned orders; admins retain visibility for operational continuity.
+- No changes are planned to RabbitMQ, publisher, worker, inbox, retry or DLQ behavior.
+- Recruiter demo accounts will be created only by an explicit development-only seed command. The command must never run in production, overwrite existing passwords or elevate existing users.
 
-- **P4-08 — Frontend/backend CI and documentation: COMPLETE (2026-11-29).** Frontend CI passed on application commit `bdfc9a484de2aceb213ff416dfb7dbef032e9e8b` (run [#46265835524](https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46265835524)); backend CI passed on documentation commit `2bd58f53afe9185eb6aa40d94f69c69bcea4889f` (run [#46272251363](https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46272251363)). Backend CI also passed on the preceding README commit (run [#46272246730](https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46272246730)).
-- **P4-09 — Phase 4 release checkpoint: COMPLETE (2026-11-29).** PR [#4](https://github.com/nestorNiloy/flowforge-order-processing/pull/4) was merged to `main` at `5b2f06d2eb4d9c2cef582d9f21ae100d4c125856`. The owner confirmed GitHub displayed three successful PR checks before merging.
-- Local synchronization was verified from the owner's PowerShell output: `git switch main` succeeded; `git pull --ff-only origin main` fast-forwarded from `adc5fff` to `5b2f06d`; `git log -1 --oneline` showed the PR #4 merge commit.
-- At the time of synchronization, Git reported only generated, untracked `frontend/.vite/` and `frontend/node_modules/`. The root `.gitignore` has since been updated to ignore `.vite/` and `node_modules/`; the owner should pull the documentation/housekeeping commits to receive that rule locally.
-- Post-merge CI: GitHub Actions independently confirms Backend CI run [#46274383395](https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46274383395) and Frontend CI run [#46274383396](https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46274383396) both completed successfully on the exact merge commit `5b2f06d2eb4d9c2cef582d9f21ae100d4c125856`.
-- Phase 4 runtime evidence remains: order #5 (`FLOWFORGE-P4-07-E2E-20261129`) was persisted as `CONFIRMED` for `12.50`; product 1 stock decreased from 4 to 3; outbox event `6344c398-55a0-4a6d-a5bb-b38fe099d87d` was `PUBLISHED`; the worker stored the same event ID with `READY_FOR_FULFILLMENT`.
-- The next development phase is not yet committed. Agree its scope and acceptance criteria before creating a feature branch or changing application code.
+### Phase 5 checkpoint plan
 
-**Completed checkpoint: P4-07 — End-to-end frontend integration**
+| ID | Checkpoint | Status |
+|---|---|---|
+| P5-00 | Baseline inspection and security design | COMPLETE |
+| P5-01 | User persistence and migration | COMPLETE |
+| P5-02 | Registration and authentication API | COMPLETE — 50 backend tests passed |
+| P5-03 | Order ownership and authorization | COMPLETE — 55 backend tests passed |
+| P5-04 | Frontend authentication | COMPLETE — frontend build and backend CI passed |
+| P5-05 | Role-aware workspaces and local recruiter demo accounts | COMPLETE — 59 backend tests and frontend build passed |
+| P5-06 | End-to-end verification and release | IN PROGRESS |
 
-- Status: `COMPLETE` (2026-11-29).
-- Owner confirmed the dashboard, Products, Orders and Create order browser workflows behaved as expected.
-- Created order #5 using customer reference `FLOWFORGE-P4-07-E2E-20261129`, product ID 1, quantity 1; persisted total `12.50` and status `CONFIRMED`.
-- Verified inventory reservation: product 1 available quantity decreased from 4 to 3.
-- Verified outbox event `6344c398-55a0-4a6d-a5bb-b38fe099d87d`, type `OrderCreated`, aggregate ID `5`, status `PUBLISHED`.
-- Verified `order_processing_results` persisted the same event ID with status `READY_FOR_FULFILLMENT`.
-- Migration current/head both `0005_create_worker_tables`; `/health` returned `status=ok`, `database=connected`; product and order list API checks succeeded.
-
-**Completed checkpoint: P4-06 — Order creation workflow**
-
-- Status: `COMPLETE` (2026-11-29).
-- Implementation is present in `frontend/src/App.tsx` and `frontend/src/styles.css`: customer reference, multiple product lines, live catalogue selection, out-of-stock disabling, quantity validation, duplicate-product prevention, submit to `POST /api/v1/orders`, and user-facing handling for 404/409/422.
-- Successful creation refreshes catalogue and order history, then opens the newly created order detail.
-- Application commit: `bdfc9a484de2aceb213ff416dfb7dbef032e9e8b`.
-- Backend CI passed: https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46265835565.
-- Frontend CI passed: https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46265835524.
-
-**Completed checkpoint: P4-05 — Dashboard and order views**
-
-- Status: `COMPLETE` (2026-11-29).
-- Added the dashboard metrics/recent activity view, paginated order history, distinct order and asynchronous processing states, and order detail with customer reference, timestamps, item snapshots, quantities, unit prices and total.
-- Added refresh behavior for order history and processing details, including refreshing both views together.
-- Frontend CI passed on commit `1b07149f8692408c965ef9648caf05cf8cbaf0cd`: https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46263737841.
-
-**Completed checkpoint: P4-01 — API and UI requirements agreed**
-
-- Status: `COMPLETE` (2026-11-29).
-- Owner approved the single-user dashboard scope and explicitly deferred authentication, payment processing, product editing/management, and external fulfilment integrations to later phases.
-- Recorded user journeys, product/order fields, paginated order-history contract, separate order and asynchronous processing status semantics, error handling, and local CORS constraints in the Phase 4 agreed-scope section.
-- Documentation commit: `5e293dc9b1c53c21087f1b5c5368aa314fef365e`; Backend CI passed: https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46262269409.
-
-**Completed checkpoint: P4-02 — Frontend architecture and scaffold**
-
-- Status: `COMPLETE` (2026-11-29).
-- Added a separate React + TypeScript + Vite application under `frontend/` with development, production-build, and preview scripts.
-- Added a responsive dashboard shell; it intentionally displays no fabricated operational data and is not yet connected to the API.
-- Added Frontend CI to install dependencies and run the TypeScript/Vite production build.
-- Scaffold commit: `73e0d79a13e52617bcd7bbd42a9438a306aec958`.
-- Frontend CI passed: https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46262393983.
-- Existing backend CI also passed on the same commit: https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46262393909.
-
-**Completed checkpoint: P4-00 — Baseline inspection and project handover**
-
-- Status: `COMPLETE` (2026-11-29).
-- Inspected current `main` tree at commit `adc5fffa82b47437a4b85aee0c535d0f9aafe041`.
-- Confirmed current API routes, order schemas/service, database models/migrations, Docker Compose services, test files and backend CI workflow.
-- Confirmed there is no frontend directory or frontend package/build configuration.
-- Created `feature/phase-4-foundation` from `main`.
-- Verified branch head `cb1aed2b2f0e98c8fe81cd354fb6a9280718d155` and the successful CI run for that commit: https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46259932029.
-- Owner fetched the remote branch, switched to track it locally, and confirmed a clean working tree: `## feature/phase-4-foundation...origin/feature/phase-4-foundation`.
-
-### Completed checkpoint history
-
-| ID | Title | Status | Evidence |
-|---|---|---|---|
-| P1 | Foundation | COMPLETE | FastAPI, PostgreSQL, SQLAlchemy, Alembic, Docker Compose and CI in repository |
-| P2 | Order domain | COMPLETE | Atomic order/stock transaction, snapshots, validation, rollback and PostgreSQL concurrency tests |
-| P3.1 | Transactional outbox | COMPLETE | Migration 0003; atomic outbox; historical 13-test result |
-| P3.2 | Publisher and RabbitMQ | COMPLETE | Durable topology, confirms, leases, local publishing verification |
-| P3.3 | Idempotent worker | COMPLETE | Inbox/result transaction; 22 tests and CI passed |
-| P3.4 | Retry and DLQ | COMPLETE | 24 tests and CI passed; live three-retry/DLQ verification |
-| P3.5 | End-to-end verification | COMPLETE | Real order path, replay idempotency, broker outage recovery and worker restart recovery |
-| P3-MERGE | Phase 3 merged | COMPLETE | PR #3 merged to main at `adc5fff`; CI passed |
-
-### Update protocol after every checkpoint
-
-Whenever a checkpoint is completed:
-
-1. Verify the actual evidence (test output, API response, browser behavior, CI result, merge state, etc.).
-2. Update that checkpoint's status to `COMPLETE` and add a short dated evidence note.
-3. Update **Current checkpoint** to the next checkpoint ID.
-4. Commit the documentation update with the related implementation work where practical.
-5. Tell the owner explicitly: **“Completed checkpoint: [ID] — [exact title].”**
-6. If the checkpoint is only partly complete, leave it `IN PROGRESS` and state what evidence remains.
-
-### Completed checkpoint: P4-03 — Read-only product catalogue
-
-- Status: `COMPLETE` (2026-11-29).
-- Added `GET /api/v1/products`, returning ID, SKU, name, unit price and available quantity in stable ID order.
-- Added Pydantic read schema and backend tests for populated and empty catalogues.
-- Added local-development CORS allowlist for Vite origins only; no wildcard origins.
-- Connected the frontend Products view to the API, including loading, empty and error states.
-- Backend CI passed: https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46262880770.
-- Frontend CI passed: https://github.com/nestorNiloy/flowforge-order-processing/actions/runs/46262880774.
-- Both runs verified on commit `3c1808acb05670cb1b0b3bbf7aeed8c5fb57fb39`.
-- Live browser/API workflow remains to be manually exercised during the later integration checkpoint.
-
-### Handover summary for the next conversation
-
-FlowForge Phase 1–3 and Phase 4 are complete. Phase 4's React + TypeScript frontend is integrated with the FastAPI order API; the dashboard, product catalogue, paginated order history, order detail and order creation were verified in the browser. The browser-created order was traced through PostgreSQL, the transactional outbox, RabbitMQ and the worker result. PR [#4](https://github.com/nestorNiloy/flowforge-order-processing/pull/4) merged to `main` on 2026-11-29 at `5b2f06d2eb4d9c2cef582d9f21ae100d4c125856`. Local `main` was synchronized to that merge commit. Documentation and ignore-rule follow-up commits are now on `main`; the owner should run `git pull --ff-only origin main` to receive them. Authentication, payment processing, product management and external fulfilment remain possible future scope, not approved implementation work.
-
-**Do not claim a checkpoint is complete without checking its evidence.**
+Checkpoint evidence and security requirements are specified in `docs/phase-5-authentication-design.md`. A checkpoint is complete only after its acceptance evidence has been verified.

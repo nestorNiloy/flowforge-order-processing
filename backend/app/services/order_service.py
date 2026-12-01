@@ -22,7 +22,7 @@ class InsufficientStockError(Exception):
         self.product_id = product_id
 
 
-def create_order(db: Session, payload: OrderCreate) -> Order:
+def create_order(db: Session, payload: OrderCreate, *, user_id: int) -> Order:
     """Create an order, reserve stock, and record its event atomically.
 
     The conditional UPDATE is the concurrency boundary: PostgreSQL only decrements
@@ -57,7 +57,8 @@ def create_order(db: Session, payload: OrderCreate) -> Order:
             snapshots.append((product_id, product_name, unit_price, item.quantity))
 
         order = Order(
-            customer_reference=payload.customer_reference.strip(),
+            customer_reference=f"FF-{uuid4().hex.upper()}",
+            user_id=user_id,
             status=OrderStatus.CONFIRMED.value,
             total_amount=total,
         )
@@ -112,10 +113,13 @@ def create_order(db: Session, payload: OrderCreate) -> Order:
         return order
 
 
-def get_order(db: Session, order_id: int) -> Order | None:
-    return db.scalar(
-        select(Order).options(selectinload(Order.items)).where(Order.id == order_id)
-    )
+def get_order(
+    db: Session, order_id: int, *, user_id: int | None = None
+) -> Order | None:
+    statement = select(Order).options(selectinload(Order.items)).where(Order.id == order_id)
+    if user_id is not None:
+        statement = statement.where(Order.user_id == user_id)
+    return db.scalar(statement)
 
 
 def get_order_processing_result(
@@ -127,11 +131,15 @@ def get_order_processing_result(
 
 
 def list_orders(
-    db: Session, *, limit: int = 20, offset: int = 0
+    db: Session,
+    *,
+    limit: int = 20,
+    offset: int = 0,
+    user_id: int | None = None,
 ) -> tuple[list[tuple[Order, str | None, datetime | None]], int]:
-    """Return a bounded page with optional downstream processing information."""
-    total = db.scalar(select(func.count()).select_from(Order)) or 0
-    rows = db.execute(
+    """Return a bounded page, optionally restricted to one customer's orders."""
+    count_statement = select(func.count()).select_from(Order)
+    rows_statement = (
         select(
             Order,
             OrderProcessingResult.processing_status,
@@ -145,5 +153,11 @@ def list_orders(
         .order_by(Order.created_at.desc(), Order.id.desc())
         .limit(limit)
         .offset(offset)
-    ).all()
+    )
+    if user_id is not None:
+        count_statement = count_statement.where(Order.user_id == user_id)
+        rows_statement = rows_statement.where(Order.user_id == user_id)
+
+    total = db.scalar(count_statement) or 0
+    rows = db.execute(rows_statement).all()
     return [(order, processing_status, processed_at) for order, processing_status, processed_at in rows], total
